@@ -134,11 +134,24 @@
   .secondary .btn { height: 40px; font-size: 13px; }
 
   /* FOOD */
-  .photo { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--text-muted); font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+  .photo { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--text-muted); font-size: 13px; margin-bottom: 8px; cursor: pointer; position: relative; }
   .photo svg { width: 20px; height: 20px; flex-shrink: 0; }
-  .photo img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; display: none; }
+  .photo img { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; display: none; }
   .photo.has img { display: block; } .photo.has svg { display: none; } .photo.has { border-style: solid; color: var(--text); }
-  .photo input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  .photo input, .attach-btn input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  .attach-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .attach-btn { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text-muted); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: border-color 0.15s, color 0.15s; }
+  .attach-btn:active { border-color: var(--border-strong); color: var(--text); }
+  .attach-btn svg { width: 15px; height: 15px; flex-shrink: 0; }
+  .attach-tray { display: none; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none; }
+  .attach-tray.has { display: flex; }
+  .attach-tray::-webkit-scrollbar { display: none; }
+  .att-chip { position: relative; flex-shrink: 0; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-2); }
+  .att-chip.img { width: 54px; height: 54px; overflow: visible; }
+  .att-chip.img img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; }
+  .att-chip.file { display: flex; align-items: center; gap: 6px; height: 54px; max-width: 150px; padding: 0 24px 0 10px; font-size: 11.5px; color: var(--text); }
+  .att-chip.file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .att-rm { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
   .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
   .stack > * + * { margin-top: 8px; }
   .recent { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); width: 100%; text-align: left; }
@@ -395,9 +408,22 @@
         <div class="disclose open" id="foodAI"><div>
           <label class="photo" id="photoLabel">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.500 6.500h3l1.300-2h6.400l1.300 2h3v9.500h-15z"/><circle cx="10" cy="11" r="3"/></svg>
-            <img id="photoThumb" alt="" /><span id="photoText">Add a photo of your meal</span>
+            <img id="photoThumb" alt="" /><span id="photoText">Take a photo of your meal</span>
             <input type="file" id="mealPhotoInput" accept="image/*" capture="environment" />
           </label>
+          <div class="attach-row">
+            <label class="attach-btn" id="libraryLabel">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><circle cx="7" cy="8" r="1.4"/><path d="M3 14.5l4.2-4 3.3 3 2.5-2.2 4 3.2"/></svg>
+              <span>Photo library</span>
+              <input type="file" id="mealLibraryInput" accept="image/*" multiple />
+            </label>
+            <label class="attach-btn" id="filesLabel">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M5.5 2.5h6l4 4v11h-10z"/><path d="M11.5 2.5v4h4"/></svg>
+              <span>Add files</span>
+              <input type="file" id="mealFilesInput" accept="image/*,.pdf,.txt,.csv,.json,.md,application/pdf,text/*" multiple />
+            </label>
+          </div>
+          <div class="attach-tray" id="attachTray" aria-label="Attached photos and files"></div>
           <input type="text" id="mealNoteInput" placeholder="Describe it — sofritas bowl, rice, guac" autocomplete="off" style="margin-bottom:8px" />
           <button class="btn btn-primary" id="analyzeMealBtn" style="width:100%;height:48px">Analyze Meal</button>
         </div></div>
@@ -538,12 +564,12 @@
     </div>
     <div class="set-row" style="flex-direction:column;align-items:stretch;padding:10px 0 6px;gap:6px;border-bottom:0">
       <label class="lbl" for="setSmartModel" style="margin:0">Smart verification &amp; chat model</label>
-      <input type="text" id="setSmartModel" placeholder="google/gemini-4-hydrogen" autocomplete="off" style="height:38px;font-size:13.5px" />
+      <input type="text" id="setSmartModel" placeholder="google/gemini-helium" autocomplete="off" style="height:38px;font-size:13.5px" />
     </div>
     <div class="preset-row" id="modelPresets">
+      <button class="preset-btn" data-model="google/gemini-helium">gemini-helium</button>
       <button class="preset-btn" data-model="google/gemini-4-hydrogen">gemini-4-hydrogen</button>
       <button class="preset-btn" data-model="deepseek/deepseek-v4.1-flash">deepseek-v4.1-flash</button>
-      <button class="preset-btn" data-model="anthropic/claude-haiku-5.5">claude-haiku-5.5</button>
       <button class="preset-btn" data-model="google/gemini-4-neon">gemini-4-neon</button>
     </div>
     <div class="set-row"><div>Web search grounding<small>Look up current brand nutrition labels</small></div><button class="switch" id="setWebSearch" role="switch"></button></div>
@@ -745,7 +771,7 @@
       const DEFAULT_AI = {
         openRouterKey: '',
         fastModel: 'openai/gpt-4.1-mini',
-        smartModel: 'google/gemini-4-hydrogen',
+        smartModel: 'google/gemini-helium',
         webSearch: true
       };
 
@@ -910,19 +936,30 @@
         }
       }
 
-      function buildUserContent(text, imageBase64, mimeType) {
-        if (!imageBase64) return text;
-        return [
-          { type: 'text', text },
-          { type: 'image_url', image_url: { url: `data:${mimeType || 'image/jpeg'};base64,${imageBase64}` } }
-        ];
+      function buildUserContent(text, attachments, imageBase64, mimeType) {
+        const list = Array.isArray(attachments) ? attachments.slice(0, 6) : [];
+        if (!list.length && imageBase64) list.push({ kind: 'image', base64: imageBase64, mime: mimeType || 'image/jpeg', name: 'photo.jpg' });
+        if (!list.length) return text;
+        const textExtras = [], mediaParts = [];
+        list.forEach(att => {
+          if (!att) return;
+          if (att.kind === 'text' && att.text) {
+            textExtras.push(`[Attached file: ${att.name || 'note.txt'}]\n${String(att.text).slice(0, 8000)}`);
+          } else if (att.kind === 'file' && att.base64) {
+            mediaParts.push({ type: 'file', file: { filename: att.name || 'document.pdf', file_data: `data:${att.mime || 'application/pdf'};base64,${att.base64}` } });
+          } else if (att.base64) {
+            mediaParts.push({ type: 'image_url', image_url: { url: `data:${att.mime || 'image/jpeg'};base64,${att.base64}` } });
+          }
+        });
+        const fullText = textExtras.length ? `${text}\n\n${textExtras.join('\n\n')}` : text;
+        return mediaParts.length ? [{ type: 'text', text: fullText }, ...mediaParts] : fullText;
       }
 
       // Pass 1: Fast preliminary estimate (~1-2s)
-      async function analyzeMeal({ note, imageBase64, mimeType }) {
+      async function analyzeMeal({ note, attachments, imageBase64, mimeType }) {
         const cfg = getAIConfig();
-        const prompt = `Estimate calories and macros for this meal quickly. Assume plant-based/vegan when ambiguous unless meat/dairy is explicitly stated.
-Meal description: "${note || 'See attached photo'}"
+        const prompt = `Estimate calories and macros for this meal quickly. Assume plant-based/vegan when ambiguous unless meat/dairy is explicitly stated. If multiple photos or files are attached (e.g., plate + nutrition label + receipt), combine all of them.
+Meal description: "${note || 'See attached photo(s)/file(s)'}"
 Return ONLY a JSON object with keys:
 {"name":"short clean meal name","calories":int,"protein":int,"carbs":int,"fat":int}`;
 
@@ -930,13 +967,17 @@ Return ONLY a JSON object with keys:
         if (hasOpenRouter()) {
           raw = await callOpenRouter({
             model: cfg.fastModel || 'openai/gpt-4.1-mini',
-            messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
+            messages: [{ role: 'user', content: buildUserContent(prompt, attachments, imageBase64, mimeType) }],
             webSearch: false,
             maxTokens: 600
           });
         } else {
           const parts = [{ text: prompt }];
-          if (imageBase64) parts.push({ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } });
+          const list = Array.isArray(attachments) && attachments.length ? attachments : (imageBase64 ? [{ kind: 'image', base64: imageBase64, mime: mimeType || 'image/jpeg' }] : []);
+          list.forEach(a => {
+            if (a.kind === 'text' && a.text) parts.push({ text: `[Attached file: ${a.name || 'file'}]\n${a.text}` });
+            else if (a.base64) parts.push({ inline_data: { mime_type: a.mime || 'image/jpeg', data: a.base64 } });
+          });
           raw = await callGeminiDirect({ parts, jsonMode: true });
         }
         const obj = parseJsonLoose(raw);
@@ -985,10 +1026,13 @@ Return ONLY a JSON object with keys:
         }
       }
 
-      // Pass 2: Unified tool-calling nutrition agent (web_search, open_food_facts, meal_history, calculate)
-      async function verifyMeal({ note, currentMeal, imageBase64, mimeType }) {
+      // Pass 2: Fast native-web + tool-calling nutrition agent (Google Search grounding, meal_history, open_food_facts, calculate)
+      async function verifyMeal({ note, currentMeal, attachments, imageBase64, mimeType }) {
         const cfg = getAIConfig();
         if (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+          const cleanAtts = Array.isArray(attachments)
+            ? attachments.map(a => ({ kind: a.kind, name: a.name, mime: a.mime, base64: a.base64, text: a.text }))
+            : [];
           const resp = await fetch('/api/nutrition-agent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -996,9 +1040,10 @@ Return ONLY a JSON object with keys:
               mode: 'verify',
               note: note || (currentMeal && currentMeal.name) || '',
               currentMeal,
+              attachments: cleanAtts,
               imageBase64: imageBase64 || null,
               mimeType: mimeType || 'image/jpeg',
-              smartModel: cfg.smartModel || 'google/gemini-4-hydrogen',
+              smartModel: cfg.smartModel || 'google/gemini-helium',
               webSearch: !!cfg.webSearch,
               openRouterKey: cfg.openRouterKey || '',
               mealHistory: getMealHistorySnapshot(currentMeal && currentMeal.id)
@@ -1029,8 +1074,8 @@ Instructions:
         let raw = '';
         if (hasOpenRouter()) {
           raw = await callOpenRouter({
-            model: cfg.smartModel || 'google/gemini-4-neon',
-            messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
+            model: cfg.smartModel || 'google/gemini-helium',
+            messages: [{ role: 'user', content: buildUserContent(prompt, attachments, imageBase64, mimeType) }],
             webSearch: !!cfg.webSearch,
             reasoning: { effort: 'medium' },
             maxTokens: 5000
@@ -1064,7 +1109,7 @@ Instructions:
               meal,
               history: history || [],
               userMessage,
-              smartModel: cfg.smartModel || 'google/gemini-4-hydrogen',
+              smartModel: cfg.smartModel || 'google/gemini-helium',
               webSearch: !!cfg.webSearch,
               openRouterKey: cfg.openRouterKey || '',
               mealHistory: getMealHistorySnapshot(meal && meal.id)
@@ -1096,7 +1141,7 @@ Apply the user's correction accurately (checking current brand labels if needed)
         let raw = '';
         if (hasOpenRouter()) {
           raw = await callOpenRouter({
-            model: cfg.smartModel || 'google/gemini-4-neon',
+            model: cfg.smartModel || 'google/gemini-helium',
             messages: msgs,
             webSearch: !!cfg.webSearch,
             reasoning: { effort: 'medium' },
@@ -1812,7 +1857,7 @@ window.App = (() => {
   const PLAY = '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z"/></svg>';
 
   let S = null;                                   // persisted state (exact PULSE_PACE_SCHEMA shape)
-  const ui = { tab: 'today', workout: 'A', sets: {}, inputs: {}, pendingRun: null, demos: {}, openEx: null, proteinHit: false, newId: null, review: null, photo: null, photoCache: {}, verifying: new Set(), activeMeal: null, revInitial: null, revChat: [], revSeq: 0, revVerifyPromise: null, revVerified: null, inFlightPromises: {} };
+  const ui = { tab: 'today', workout: 'A', sets: {}, inputs: {}, pendingRun: null, demos: {}, openEx: null, proteinHit: false, newId: null, review: null, attachments: [], photoCache: {}, verifying: new Set(), activeMeal: null, revInitial: null, revChat: [], revSeq: 0, revVerifyPromise: null, revVerified: null, inFlightPromises: {} };
 
   /* ---------- utils ---------- */
   const pad = n => String(n).padStart(2, '0');
@@ -1852,6 +1897,68 @@ window.App = (() => {
       };
       fr.readAsDataURL(file);
     });
+  }
+
+  function readAttachment(file) {
+    const name = file.name || 'file';
+    const mime = file.type || '';
+    if (mime.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(name)) {
+      return compressPhoto(file).then(comp => ({ id: uid(), kind: 'image', name, mime: comp.mime, base64: comp.base64, dataUrl: comp.dataUrl }));
+    }
+    if (mime.startsWith('text/') || /\.(txt|csv|json|md|tsv)$/i.test(name)) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onerror = reject;
+        fr.onload = () => resolve({ id: uid(), kind: 'text', name, mime: mime || 'text/plain', text: String(fr.result || '').slice(0, 8000) });
+        fr.readAsText(file);
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onerror = reject;
+      fr.onload = () => {
+        const url = String(fr.result || '');
+        resolve({ id: uid(), kind: 'file', name, mime: mime || 'application/pdf', base64: url.split(',')[1] || '' });
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function renderAttachments() {
+    const tray = $('#attachTray');
+    const atts = ui.attachments;
+    const firstImg = atts.find(a => a.kind === 'image');
+    if (firstImg) {
+      $('#photoThumb').src = firstImg.dataUrl;
+      $('#photoLabel').classList.add('has');
+      $('#photoText').textContent = `${atts.length} attached · tap camera to add another`;
+    } else if (atts.length) {
+      $('#photoLabel').classList.remove('has');
+      $('#photoText').textContent = `${atts.length} file${atts.length === 1 ? '' : 's'} attached · tap to add photo`;
+    } else {
+      $('#photoLabel').classList.remove('has');
+      $('#photoText').textContent = 'Take a photo of your meal';
+    }
+    tray.classList.toggle('has', atts.length > 0);
+    tray.innerHTML = atts.map(a => a.kind === 'image'
+      ? `<div class="att-chip img"><img src="${a.dataUrl}" alt="${esc(a.name)}" /><button type="button" class="att-rm" data-rm-att="${a.id}" aria-label="Remove">×</button></div>`
+      : `<div class="att-chip file"><span>${esc(a.name)}</span><button type="button" class="att-rm" data-rm-att="${a.id}" aria-label="Remove">×</button></div>`
+    ).join('');
+  }
+
+  async function addAttachments(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const room = Math.max(0, 6 - ui.attachments.length);
+    if (!room) { toast('Max 6 attachments per meal'); return; }
+    let added = 0;
+    for (const f of files.slice(0, room)) {
+      try {
+        ui.attachments.push(await readAttachment(f));
+        added++;
+      } catch { toast(`Could not read ${f.name || 'file'}`); }
+    }
+    if (added) { renderAttachments(); Sound.tap(); }
   }
 
   let saveTimer = 0;
@@ -1962,12 +2069,11 @@ window.App = (() => {
     try {
       const existing = ui.inFlightPromises[mealId];
       delete ui.inFlightPromises[mealId];
-      const photo = ui.photoCache[mealId] || null;
+      const cachedAtts = ui.photoCache[mealId] || null;
       const res = existing ? await existing : await A.verifyMeal({
         note: ref.meal.rawNote || ref.meal.name,
         currentMeal: ref.meal,
-        imageBase64: photo ? photo.base64 : null,
-        mimeType: photo ? photo.mime : null
+        attachments: cachedAtts
       });
       const fresh = findMealRef(mealId);
       if (!fresh) return;
@@ -2021,7 +2127,7 @@ window.App = (() => {
       chat: Array.isArray(opts.chat) ? opts.chat.slice() : []
     };
     ensureDay(todayKey()).meals.push(meal);
-    if (opts.photo && opts.verify) ui.photoCache[meal.id] = opts.photo;
+    if (opts.attachments && opts.attachments.length && opts.verify) ui.photoCache[meal.id] = opts.attachments;
     if (opts.existingPromise && opts.verify) ui.inFlightPromises[meal.id] = opts.existingPromise;
     ui.newId = meal.id; save(); Sound.confirm(); render();
     if (meal.status === 'verifying') runVerification(meal.id);
@@ -2074,7 +2180,7 @@ window.App = (() => {
     }
   }
 
-  function startReviewVerification(seq, note, fastMeal, photoSnapshot) {
+  function startReviewVerification(seq, note, fastMeal, attSnapshot) {
     if (!A.hasOpenRouter() && typeof __gemini_api_key === 'undefined') {
       setRevPill('idle');
       return;
@@ -2083,8 +2189,7 @@ window.App = (() => {
     const p = A.verifyMeal({
       note: note || fastMeal.name || '',
       currentMeal: fastMeal,
-      imageBase64: photoSnapshot ? photoSnapshot.base64 : null,
-      mimeType: photoSnapshot ? photoSnapshot.mime : null
+      attachments: attSnapshot || []
     });
     ui.revVerifyPromise = p;
     p.then(res => {
@@ -2115,11 +2220,11 @@ window.App = (() => {
 
   async function analyze() {
     const note = $('#mealNoteInput').value.trim(), btn = $('#analyzeMealBtn');
-    if (!note && !ui.photo) { Motion.pulse($('#mealNoteInput')); $('#mealNoteInput').focus(); return; }
+    if (!note && !ui.attachments.length) { Motion.pulse($('#mealNoteInput')); $('#mealNoteInput').focus(); return; }
     btn.classList.add('busy'); btn.textContent = 'Analyzing';
     try {
-      const photoSnap = ui.photo ? { ...ui.photo } : null;
-      const r = await A.analyzeMeal({ note, imageBase64: photoSnap ? photoSnap.base64 : null, mimeType: photoSnap ? photoSnap.mime : null });
+      const attSnap = ui.attachments.map(a => ({ ...a }));
+      const r = await A.analyzeMeal({ note, attachments: attSnap });
       $('#revName').value = r.name || note || 'Meal';
       $('#revKcal').value = r.calories ?? ''; $('#revP').value = r.protein ?? ''; $('#revC').value = r.carbs ?? ''; $('#revF').value = r.fat ?? '';
       ui.revSeq = (ui.revSeq || 0) + 1;
@@ -2131,7 +2236,7 @@ window.App = (() => {
       renderChatThread($('#revChatWrap'), $('#revChatThread'), ui.revChat);
       Motion.Sheet.open('sheet-review'); Sound.tap();
       // Start web-grounded Pass 2 verification immediately—don't wait for Log Meal!
-      startReviewVerification(ui.revSeq, note, { name: $('#revName').value, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat }, photoSnap);
+      startReviewVerification(ui.revSeq, note, { name: $('#revName').value, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat }, attSnap);
     } catch (e) {
       const msg = e && e.message === 'NO_KEY' ? 'Add your OpenRouter key in Settings' : (e && e.message ? e.message : 'AI unavailable — switched to Manual');
       toast(msg);
@@ -2222,8 +2327,9 @@ window.App = (() => {
   }
 
   function clearAI() {
-    $('#mealNoteInput').value = ''; $('#mealPhotoInput').value = ''; ui.photo = null; ui.revInitial = null; ui.revChat = []; ui.revVerified = null; ui.revVerifyPromise = null; ui.revSeq = (ui.revSeq || 0) + 1;
-    $('#photoLabel').classList.remove('has'); $('#photoText').textContent = 'Add a photo of your meal';
+    $('#mealNoteInput').value = ''; $('#mealPhotoInput').value = ''; $('#mealLibraryInput').value = ''; $('#mealFilesInput').value = '';
+    ui.attachments = []; ui.revInitial = null; ui.revChat = []; ui.revVerified = null; ui.revVerifyPromise = null; ui.revSeq = (ui.revSeq || 0) + 1;
+    renderAttachments();
   }
 
   /* ---------- LIFT ---------- */
@@ -2461,7 +2567,7 @@ window.App = (() => {
     $('#setKcal').value = p.baselineKcal; $('#setProtein').value = p.proteinTarget; $('#setGoal').value = p.goalWeight;
     $('#setNet').setAttribute('aria-checked', !!p.netMode); $('#setSound').setAttribute('aria-checked', !!p.soundEnabled);
     $('#setOrKey').value = ai.openRouterKey || '';
-    $('#setSmartModel').value = ai.smartModel || 'google/gemini-4-neon';
+    $('#setSmartModel').value = ai.smartModel || 'google/gemini-helium';
     syncModelPresets($('#setSmartModel').value);
     $('#setWebSearch').setAttribute('aria-checked', !!ai.webSearch);
     $('#pasteWrap').classList.remove('open');
@@ -2513,12 +2619,23 @@ window.App = (() => {
     $('#analyzeMealBtn').addEventListener('click', analyze);
     $('#mealNoteInput').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
     $('#mealPhotoInput').addEventListener('change', async e => {
-      const file = e.target.files[0]; if (!file) return;
-      try {
-        const comp = await compressPhoto(file);
-        ui.photo = { base64: comp.base64, mime: comp.mime };
-        $('#photoThumb').src = comp.dataUrl; $('#photoLabel').classList.add('has'); $('#photoText').textContent = 'Photo ready · tap to replace';
-      } catch { toast('Could not load photo'); }
+      await addAttachments(e.target.files);
+      e.target.value = '';
+    });
+    $('#mealLibraryInput').addEventListener('change', async e => {
+      await addAttachments(e.target.files);
+      e.target.value = '';
+    });
+    $('#mealFilesInput').addEventListener('change', async e => {
+      await addAttachments(e.target.files);
+      e.target.value = '';
+    });
+    $('#attachTray').addEventListener('click', e => {
+      const rm = e.target.closest('[data-rm-att]');
+      if (!rm) return;
+      ui.attachments = ui.attachments.filter(a => a.id !== rm.dataset.rmAtt);
+      renderAttachments();
+      Sound.untick();
     });
     $('#revChatSend').addEventListener('click', sendReviewChat);
     $('#revChatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendReviewChat(); });
@@ -2543,7 +2660,7 @@ window.App = (() => {
           pendingUpdate: (alreadyVerified && edited) ? { name: alreadyVerified.name, calories: alreadyVerified.calories, protein: alreadyVerified.protein, carbs: alreadyVerified.carbs, fat: alreadyVerified.fat } : null,
           existingPromise: inFlight || null,
           userEdited: edited,
-          photo: ui.photo,
+          attachments: ui.attachments.map(a => ({ ...a })),
           chat: ui.revChat
         }
       );
@@ -2635,7 +2752,7 @@ window.App = (() => {
     const bindSwitch = (id, key) => $('#' + id).addEventListener('click', e => { S.profile[key] = !S.profile[key]; e.currentTarget.setAttribute('aria-checked', S.profile[key]); Sound.enabled = !!S.profile.soundEnabled; Sound.tick(); save(); render(); });
     bindSwitch('setNet', 'netMode'); bindSwitch('setSound', 'soundEnabled');
     $('#setOrKey').addEventListener('change', e => { A.setAIConfig({ openRouterKey: e.target.value.trim() }); toast('OpenRouter key saved'); resumePendingVerifications(); });
-    $('#setSmartModel').addEventListener('change', e => { const v = e.target.value.trim() || 'google/gemini-4-neon'; A.setAIConfig({ smartModel: v }); syncModelPresets(v); toast('Model updated'); });
+    $('#setSmartModel').addEventListener('change', e => { const v = e.target.value.trim() || 'google/gemini-helium'; A.setAIConfig({ smartModel: v }); syncModelPresets(v); toast('Model updated'); });
     $('#modelPresets').addEventListener('click', e => {
       const b = e.target.closest('.preset-btn'); if (!b) return;
       $('#setSmartModel').value = b.dataset.model; A.setAIConfig({ smartModel: b.dataset.model }); syncModelPresets(b.dataset.model); Sound.tap();

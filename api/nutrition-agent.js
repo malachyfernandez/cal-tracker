@@ -13,12 +13,38 @@ function parseJsonLoose(text) {
   return JSON.parse(cleaned);
 }
 
-function buildUserContent(text, imageBase64, mimeType) {
-  if (!imageBase64) return text;
-  return [
-    { type: 'text', text },
-    { type: 'image_url', image_url: { url: `data:${mimeType || 'image/jpeg'};base64,${imageBase64}` } }
-  ];
+function buildUserContent(text, attachments, imageBase64, mimeType) {
+  const list = Array.isArray(attachments) ? attachments.slice(0, 6) : [];
+  if (!list.length && imageBase64) {
+    list.push({ kind: 'image', base64: imageBase64, mime: mimeType || 'image/jpeg', name: 'photo.jpg' });
+  }
+  if (!list.length) return text;
+
+  const textExtras = [];
+  const mediaParts = [];
+  for (const att of list) {
+    if (!att) continue;
+    if (att.kind === 'text' && att.text) {
+      textExtras.push(`[Attached file: ${att.name || 'note.txt'}]\n${String(att.text).slice(0, 8000)}`);
+    } else if (att.kind === 'file' && att.base64) {
+      mediaParts.push({
+        type: 'file',
+        file: {
+          filename: att.name || 'document.pdf',
+          file_data: `data:${att.mime || 'application/pdf'};base64,${att.base64}`
+        }
+      });
+    } else if (att.base64) {
+      mediaParts.push({
+        type: 'image_url',
+        image_url: { url: `data:${att.mime || 'image/jpeg'};base64,${att.base64}` }
+      });
+    }
+  }
+
+  const fullText = textExtras.length ? `${text}\n\n${textExtras.join('\n\n')}` : text;
+  if (!mediaParts.length) return fullText;
+  return [{ type: 'text', text: fullText }, ...mediaParts];
 }
 
 function safeCalculate(expr) {
@@ -152,7 +178,11 @@ function runGetMealHistory(mealHistory, args) {
   };
 }
 
-function buildTools(webSearchEnabled) {
+function supportsNativeWeb(model) {
+  return /^google\/gemini-/i.test(String(model || ''));
+}
+
+function buildTools(includeWebTool) {
   const tools = [
     {
       type: 'function',
@@ -198,7 +228,7 @@ function buildTools(webSearchEnabled) {
         name: 'calculate',
         description:
           'Evaluate an arithmetic expression accurately (e.g., "289 / 2.25 / 56 * 190" or "436 + 275 + 15 + 23"). ' +
-          'Use this for cooked-to-dry conversions, serving multipliers, sauce splits, and final macro sums.',
+          'Optional: use whenever you want guaranteed precision on multi-step conversions or totals.',
         parameters: {
           type: 'object',
           properties: {
@@ -210,7 +240,7 @@ function buildTools(webSearchEnabled) {
     }
   ];
 
-  if (webSearchEnabled) {
+  if (includeWebTool) {
     tools.unshift({
       type: 'function',
       function: {
@@ -247,27 +277,32 @@ module.exports = async function handler(req, res) {
 
   const origin = req.headers.origin || 'https://cal-tracker-olive.vercel.app';
   const mode = body.mode === 'refine' ? 'refine' : 'verify';
-  const smartModel = body.smartModel || 'google/gemini-4-hydrogen';
+  const smartModel = body.smartModel || 'google/gemini-helium';
   const webSearch = body.webSearch !== false;
   const mealHistory = Array.isArray(body.mealHistory) ? body.mealHistory : [];
-  const tools = buildTools(webSearch);
   const sourceUrls = [];
   const toolsUsed = [];
 
+  const useNativeWeb = webSearch && supportsNativeWeb(smartModel);
+  const tools = buildTools(webSearch && !useNativeWeb);
+
   const systemPrompt =
     'You are a meticulous registered dietitian and nutrition assistant inside the Pulse & Pace tracker.\n' +
-    'You have full access to tools: web_search, search_open_food_facts, get_meal_history, and calculate. ' +
-    'Use them freely and in parallel whenever helpful—there is no limit on how many items you can look up.\n\n' +
+    (useNativeWeb
+      ? 'You have native live Google Search grounding built in, PLUS function tools (get_meal_history, search_open_food_facts, calculate). ' +
+        'Use native web search automatically to verify CURRENT official brand/restaurant labels in a single fast pass; only call get_meal_history if the user references a past meal, or search_open_food_facts/calculate if needed.\n\n'
+      : 'You have full access to tools: web_search, search_open_food_facts, get_meal_history, and calculate. ' +
+        'Use them freely and in parallel whenever helpful—there is no limit on how many items you can look up.\n\n') +
     'Core principles:\n' +
     '1. Assume plant-based/vegan when ambiguous unless animal products are explicitly stated.\n' +
-    '2. For ANY branded, packaged, or restaurant item (including voice-to-text typos like "bonsai pasta" -> "Banza chickpea pasta"), call web_search to get the CURRENT official nutrition label instead of relying on outdated memory.\n' +
+    '2. For ANY branded, packaged, or restaurant item (fixing voice-to-text typos like "bonsai pasta" -> "Banza chickpea pasta", "barilla protien" -> "Barilla Protein+"), verify the CURRENT official nutrition label via live web search instead of relying on outdated memory.\n' +
     '3. Whenever the user refers to a past meal (e.g., "the pasta from yesterday", "half of what I ate earlier", "same as Tuesday"), call get_meal_history first to get its exact saved macros and breakdown.\n' +
     '4. For cooked pasta, grains, or legumes where COOKED weight is given, explicitly convert cooked weight to dry weight using standard yield ratios (e.g., chickpea/legume pasta ≈ 2.25× dry; wheat pasta ≈ 2.2×; rice ≈ 2.8×) before multiplying by dry-serving labels.\n' +
     '5. Strictly honor any exact label numbers the user provides (e.g., if plain hummus is 70 kcal & 2g protein per 2 tbsp / 28g, back-solve consistent fat & carb grams from 4P + 4C + 9F ≈ 70 kcal rather than substituting a lower-fat generic entry).\n' +
     '6. For mixed sauces described qualitatively ("primarily X, with Y and a tiny bit of Z"), assign explicit realistic gram splits summing to the exact total weight.\n' +
-    '7. Use the calculate tool for multi-step conversions and final totals so your arithmetic is exact. Sanity-check calories against 4P + 4C + 9F (accounting for fiber).\n\n' +
+    '7. If multiple photos or files are attached (e.g., plate photo + nutrition facts label + receipt), synthesize all of them accurately. Double-check all arithmetic and sanity-check calories against 4P + 4C + 9F (accounting for fiber).\n\n' +
     (mode === 'verify'
-      ? 'Output format: Write a concise bulleted ingredient-by-ingredient math breakdown (under 180 words), then end with a fenced JSON block whose integers match your exact summed totals:\n```json\n{"name":"clean meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```'
+      ? 'Output format: Write a concise bulleted ingredient-by-ingredient math breakdown (under 160 words), then end with a fenced JSON block whose integers match your exact summed totals:\n```json\n{"name":"clean meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```'
       : 'Output format: Respond in 1–3 concise, clear sentences explaining the adjustment (include brief math if helpful), then end with a fenced JSON block containing the UPDATED full meal totals:\n```json\n{"name":"updated meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```');
 
   const messages = [{ role: 'system', content: systemPrompt }];
@@ -276,11 +311,11 @@ module.exports = async function handler(req, res) {
     const note = String(body.note || (body.currentMeal && body.currentMeal.name) || '').trim();
     const cm = body.currentMeal || {};
     const userText =
-      `Verify and compute the accurate nutrition breakdown for this meal:\n"${note || 'See attached photo'}"\n` +
+      `Verify and compute the accurate nutrition breakdown for this meal:\n"${note || 'See attached photo(s)/file(s)'}"\n` +
       (cm.calories != null
         ? `\nPreliminary fast estimate to audit: ${cm.name || 'Meal'} — ${cm.calories} kcal, ${cm.protein || 0}g P, ${cm.carbs || 0}g C, ${cm.fat || 0}g F.`
         : '');
-    messages.push({ role: 'user', content: buildUserContent(userText, body.imageBase64, body.mimeType) });
+    messages.push({ role: 'user', content: buildUserContent(userText, body.attachments, body.imageBase64, body.mimeType) });
   } else {
     const meal = body.meal || {};
     const ctxText =
@@ -305,16 +340,23 @@ module.exports = async function handler(req, res) {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const timeLeftMs = 56000 - (Date.now() - startedAt);
       const allowTools = round < MAX_ROUNDS - 1 && timeLeftMs > 12000;
+      const nativeWebNow = webSearch && supportsNativeWeb(activeModel);
 
       const reqPayload = {
         model: activeModel,
         messages,
         temperature: 0.2,
-        max_tokens: 5000
+        max_tokens: 2200,
+        provider: { sort: 'throughput' }
       };
-      if (allowTools) reqPayload.tools = tools;
-      if (activeModel.includes('gemini-4') || activeModel.includes('claude')) {
-        reqPayload.reasoning = { effort: 'medium' };
+      if (allowTools) reqPayload.tools = nativeWebNow ? buildTools(false) : tools;
+      if (nativeWebNow) {
+        reqPayload.plugins = [{ id: 'web', engine: 'native', max_results: 5 }];
+      }
+      if (/gemini-helium|gemini-4-hydrogen/i.test(activeModel)) {
+        reqPayload.reasoning = { effort: 'minimal' };
+      } else if (/gemini-4|claude/i.test(activeModel)) {
+        reqPayload.reasoning = { effort: 'low' };
       }
 
       let data;
@@ -324,8 +366,10 @@ module.exports = async function handler(req, res) {
         if (activeModel !== 'openai/gpt-4.1-mini') {
           activeModel = 'openai/gpt-4.1-mini';
           delete reqPayload.reasoning;
+          delete reqPayload.plugins;
           reqPayload.model = activeModel;
           reqPayload.max_tokens = 1800;
+          if (allowTools) reqPayload.tools = buildTools(webSearch);
           data = await openRouterFetch(apiKey, origin, reqPayload);
         } else {
           throw err;
@@ -336,9 +380,18 @@ module.exports = async function handler(req, res) {
       const msg = choice && choice.message;
       if (!msg) throw new Error('Empty model response');
 
+      // Capture native Google Search citations if present
+      const annotations = Array.isArray(msg.annotations) ? msg.annotations : [];
+      for (const a of annotations) {
+        const u = a && a.url_citation && a.url_citation.url;
+        if (u && !sourceUrls.includes(u)) sourceUrls.push(u);
+      }
+      if (annotations.length && !toolsUsed.includes('native_google_search')) {
+        toolsUsed.push('native_google_search');
+      }
+
       const toolCalls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
       if (toolCalls.length > 0 && allowTools) {
-        // Preserve full assistant message (including reasoning_details / thought signatures for Gemini)
         messages.push(msg);
 
         const results = await Promise.all(toolCalls.map(async tc => {
@@ -403,7 +456,9 @@ module.exports = async function handler(req, res) {
       carbs: Math.max(0, Math.round(Number(obj.carbs) || 0)),
       fat: Math.max(0, Math.round(Number(obj.fat) || 0)),
       sources: sourceUrls.slice(0, 8),
-      toolsUsed: [...new Set(toolsUsed)]
+      toolsUsed: [...new Set(toolsUsed)],
+      modelUsed: activeModel,
+      elapsedMs: Date.now() - startedAt
     };
 
     if (mode === 'verify') {
