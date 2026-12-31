@@ -302,8 +302,8 @@ module.exports = async function handler(req, res) {
     '6. For mixed sauces described qualitatively ("primarily X, with Y and a tiny bit of Z"), assign explicit realistic gram splits summing to the exact total weight.\n' +
     '7. If multiple photos or files are attached (e.g., plate photo + nutrition facts label + receipt), synthesize all of them accurately. Double-check all arithmetic and sanity-check calories against 4P + 4C + 9F (accounting for fiber).\n\n' +
     (mode === 'verify'
-      ? 'Output format: Write a concise bulleted ingredient-by-ingredient math breakdown (under 160 words), then end with a fenced JSON block whose integers match your exact summed totals:\n```json\n{"name":"clean meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```'
-      : 'Output format: Respond in 1–3 concise, clear sentences explaining the adjustment (include brief math if helpful), then end with a fenced JSON block containing the UPDATED full meal totals:\n```json\n{"name":"updated meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```');
+      ? 'Output format: Write a concise bulleted ingredient-by-ingredient math breakdown (under 160 words) using clean Markdown bullets and bold labels, then end with a fenced JSON block whose integers match your exact summed totals:\n```json\n{"name":"clean meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```'
+      : 'Output format: Write a crisp, scannable reply (1–2 short sentences explaining what changed, plus short Markdown bullets only if adjusting multiple ingredients). Do not dump internal scratchpad or long inline equations—the UI displays the updated macro card automatically. End with a fenced JSON block containing the UPDATED full meal totals:\n```json\n{"name":"updated meal name","calories":0,"protein":0,"carbs":0,"fat":0}\n```');
 
   const messages = [{ role: 'system', content: systemPrompt }];
 
@@ -354,7 +354,7 @@ module.exports = async function handler(req, res) {
         reqPayload.plugins = [{ id: 'web', engine: 'native', max_results: 5 }];
       }
       if (/gemini-helium|gemini-4-hydrogen/i.test(activeModel)) {
-        reqPayload.reasoning = { effort: 'minimal' };
+        reqPayload.reasoning = { effort: mode === 'refine' ? 'low' : 'minimal' };
       } else if (/gemini-4|claude/i.test(activeModel)) {
         reqPayload.reasoning = { effort: 'low' };
       }
