@@ -446,7 +446,7 @@
 
 <section class="sheet" id="sheet-review" aria-label="Review meal">
   <div class="grab"></div>
-  <div class="sheet-head"><h2>Review meal</h2><span class="muted" style="font-size:12px">Edit anything that looks off</span></div>
+  <div class="sheet-head"><h2>Review meal</h2><span class="muted" style="font-size:12px">Quick estimate · Log to web-verify</span></div>
   <div class="sheet-body stack">
     <div><label class="lbl" for="revName">Meal</label><input type="text" id="revName" autocomplete="off" /></div>
     <div class="grid4">
@@ -818,13 +818,14 @@
         return !!(cfg.openRouterKey || (typeof location !== 'undefined' && /^https?:/.test(location.protocol)));
       }
 
-      async function callOpenRouter({ model, messages, webSearch, maxTokens = 1400 }) {
+      async function callOpenRouter({ model, messages, webSearch, reasoning, maxTokens = 1400 }) {
         const cfg = getAIConfig();
         const useDirect = !!cfg.openRouterKey;
         const endpoint = useDirect ? 'https://openrouter.ai/api/v1/chat/completions' : '/api/openrouter';
         if (!useDirect && !hasOpenRouter()) throw new Error('NO_KEY');
         const body = { model, messages, temperature: 0.2, max_tokens: maxTokens };
         if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
+        if (reasoning) body.reasoning = reasoning;
         const headers = useDirect ? {
           'Authorization': 'Bearer ' + cfg.openRouterKey.trim(),
           'Content-Type': 'application/json',
@@ -923,9 +924,30 @@ Return ONLY a JSON object with keys:
         };
       }
 
-      // Pass 2: Smart grounded background verification (current brand labels + cooked/dry math)
+      // Pass 2: Smart web-grounded background verification (per-item label search + step-by-step reasoning)
       async function verifyMeal({ note, currentMeal, imageBase64, mimeType }) {
         const cfg = getAIConfig();
+        if (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+          const resp = await fetch('/api/verify-meal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              note: note || (currentMeal && currentMeal.name) || '',
+              currentMeal,
+              imageBase64: imageBase64 || null,
+              mimeType: mimeType || 'image/jpeg',
+              smartModel: cfg.smartModel || 'google/gemini-4-neon',
+              webSearch: !!cfg.webSearch,
+              openRouterKey: cfg.openRouterKey || ''
+            })
+          });
+          if (!resp.ok) {
+            const errTxt = await resp.text().catch(() => '');
+            if (resp.status === 503 && errTxt.includes('NO_SERVER_KEY')) throw new Error('NO_KEY');
+            throw new Error('Verification error (' + resp.status + '): ' + errTxt.slice(0, 140));
+          }
+          return await resp.json();
+        }
         const offRef = (!hasOpenRouter() || !cfg.webSearch) ? await searchOpenFoodFacts(note || currentMeal.name) : '';
         const prompt = `You are a meticulous registered dietitian verifying a meal log.
 User's meal description: "${note || currentMeal.name}"
@@ -933,10 +955,10 @@ Preliminary estimate to audit: ${currentMeal.name} — ${currentMeal.calories} k
 ${offRef ? offRef + '\n' : ''}
 Instructions:
 1. Assume plant-based/vegan if ambiguous unless animal products are specified.
-2. Look up CURRENT official brand nutrition labels when brands are named (e.g., current Banza chickpea pasta formula, specific sauces/hummus).
+2. Look up CURRENT official brand nutrition labels when brands are named.
 3. Account carefully for cooked vs. dry weights (e.g., boiled chickpea pasta is ~2.25x dry weight) and realistic sauce ratios.
 4. Double-check macro-to-calorie math (accounting for high-fiber foods where net carbs/fiber yield <4 kcal/g).
-5. Write a concise, bulleted ingredient-by-ingredient math breakdown (under 140 words), then end with a fenced JSON block:
+5. Write a concise, bulleted ingredient-by-ingredient math breakdown (under 180 words), then end with a fenced JSON block:
 \`\`\`json
 {"name":"clean meal name","calories":int,"protein":int,"carbs":int,"fat":int}
 \`\`\``;
@@ -947,7 +969,8 @@ Instructions:
             model: cfg.smartModel || 'google/gemini-4-neon',
             messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
             webSearch: !!cfg.webSearch,
-            maxTokens: 2400
+            reasoning: { effort: 'medium' },
+            maxTokens: 5000
           });
         } else {
           const parts = [{ text: prompt }];
@@ -991,7 +1014,8 @@ Apply the user's correction accurately (checking current brand labels if needed)
             model: cfg.smartModel || 'google/gemini-4-neon',
             messages: msgs,
             webSearch: !!cfg.webSearch,
-            maxTokens: 1600
+            reasoning: { effort: 'medium' },
+            maxTokens: 3500
           });
         } else {
           const flat = msgs.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
