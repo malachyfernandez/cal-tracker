@@ -515,7 +515,7 @@
 
     <div class="set-sec">AI &amp; Verification (OpenRouter)</div>
     <div class="set-row" style="flex-direction:column;align-items:stretch;padding:10px 0;gap:6px">
-      <label class="lbl" for="setOrKey" style="margin:0">OpenRouter API key <span class="dim">(stored only on this device)</span></label>
+      <label class="lbl" for="setOrKey" style="margin:0">OpenRouter API key <span class="dim">(optional — server key preconfigured)</span></label>
       <input type="password" id="setOrKey" placeholder="sk-or-v1-..." autocomplete="off" style="height:38px;font-size:13.5px" />
     </div>
     <div class="set-row" style="flex-direction:column;align-items:stretch;padding:10px 0 6px;gap:6px;border-bottom:0">
@@ -813,30 +813,40 @@
         return JSON.parse(cleaned);
       }
 
+      function hasOpenRouter() {
+        const cfg = getAIConfig();
+        return !!(cfg.openRouterKey || (typeof location !== 'undefined' && /^https?:/.test(location.protocol)));
+      }
+
       async function callOpenRouter({ model, messages, webSearch, maxTokens = 1400 }) {
         const cfg = getAIConfig();
-        if (!cfg.openRouterKey) throw new Error('NO_KEY');
+        const useDirect = !!cfg.openRouterKey;
+        const endpoint = useDirect ? 'https://openrouter.ai/api/v1/chat/completions' : '/api/openrouter';
+        if (!useDirect && !hasOpenRouter()) throw new Error('NO_KEY');
         const body = { model, messages, temperature: 0.2, max_tokens: maxTokens };
         if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
-        const headers = {
+        const headers = useDirect ? {
           'Authorization': 'Bearer ' + cfg.openRouterKey.trim(),
           'Content-Type': 'application/json',
           'HTTP-Referer': location.origin || 'https://pulse-and-pace.app',
           'X-Title': 'Pulse & Pace'
+        } : {
+          'Content-Type': 'application/json'
         };
-        let resp = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(body) });
+        let resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         // If web plugin or specific model slug is rejected, cleanly retry once without web plugin or with gemini-2.5-flash fallback
         if (!resp.ok && webSearch) {
           delete body.plugins;
-          resp = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(body) });
+          resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         }
         if (!resp.ok && model !== 'google/gemini-2.5-flash') {
           body.model = 'google/gemini-2.5-flash';
           if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
-          resp = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(body) });
+          resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         }
         if (!resp.ok) {
           const errTxt = await resp.text().catch(() => '');
+          if (resp.status === 503 && errTxt.includes('NO_SERVER_KEY')) throw new Error('NO_KEY');
           throw new Error('OpenRouter error (' + resp.status + '): ' + errTxt.slice(0, 140));
         }
         const data = await resp.json();
@@ -891,7 +901,7 @@ Return ONLY a JSON object with keys:
 {"name":"short clean meal name","calories":int,"protein":int,"carbs":int,"fat":int}`;
 
         let raw = '';
-        if (cfg.openRouterKey) {
+        if (hasOpenRouter()) {
           raw = await callOpenRouter({
             model: cfg.fastModel || 'google/gemini-2.5-flash',
             messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
@@ -916,7 +926,7 @@ Return ONLY a JSON object with keys:
       // Pass 2: Smart grounded background verification (current brand labels + cooked/dry math)
       async function verifyMeal({ note, currentMeal, imageBase64, mimeType }) {
         const cfg = getAIConfig();
-        const offRef = (!cfg.openRouterKey || !cfg.webSearch) ? await searchOpenFoodFacts(note || currentMeal.name) : '';
+        const offRef = (!hasOpenRouter() || !cfg.webSearch) ? await searchOpenFoodFacts(note || currentMeal.name) : '';
         const prompt = `You are a meticulous registered dietitian verifying a meal log.
 User's meal description: "${note || currentMeal.name}"
 Preliminary estimate to audit: ${currentMeal.name} — ${currentMeal.calories} kcal, ${currentMeal.protein}g P, ${currentMeal.carbs}g C, ${currentMeal.fat}g F.
@@ -932,7 +942,7 @@ Instructions:
 \`\`\``;
 
         let raw = '';
-        if (cfg.openRouterKey) {
+        if (hasOpenRouter()) {
           raw = await callOpenRouter({
             model: cfg.smartModel || 'google/gemini-4-neon',
             messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
@@ -976,7 +986,7 @@ Apply the user's correction accurately (checking current brand labels if needed)
         msgs.push({ role: 'user', content: userMessage });
 
         let raw = '';
-        if (cfg.openRouterKey) {
+        if (hasOpenRouter()) {
           raw = await callOpenRouter({
             model: cfg.smartModel || 'google/gemini-4-neon',
             messages: msgs,
@@ -1025,7 +1035,7 @@ Apply the user's correction accurately (checking current brand labels if needed)
 
       return {
         loadStateSync, loadState, saveState, initFirebaseBackground,
-        getAIConfig, setAIConfig,
+        getAIConfig, setAIConfig, hasOpenRouter,
         analyzeMeal, verifyMeal, refineMeal,
         getAuthStatus, signInGoogle, signOutGoogle
       };
@@ -1876,8 +1886,7 @@ window.App = (() => {
   }
 
   function resumePendingVerifications() {
-    const cfg = A.getAIConfig();
-    if (!cfg.openRouterKey && typeof __gemini_api_key === 'undefined') { updateVerifyBar(); return; }
+    if (!A.hasOpenRouter() && typeof __gemini_api_key === 'undefined') { updateVerifyBar(); return; }
     const ids = [];
     Object.values(S.days).forEach(d => (d.meals || []).forEach(m => { if (m.status === 'verifying') ids.push(m.id); }));
     updateVerifyBar();
@@ -2349,7 +2358,7 @@ window.App = (() => {
         $('#revC').value.trim() !== String(init.carbs) ||
         $('#revF').value.trim() !== String(init.fat)
       );
-      const shouldVerify = !!(A.getAIConfig().openRouterKey || typeof __gemini_api_key !== 'undefined');
+      const shouldVerify = !!(A.hasOpenRouter() || typeof __gemini_api_key !== 'undefined');
       addMeal(
         { name: $('#revName').value, calories: $('#revKcal').value, protein: $('#revP').value, carbs: $('#revC').value, fat: $('#revF').value },
         { rawNote: init.rawNote || $('#revName').value, verify: shouldVerify, userEdited: edited, photo: ui.photo, chat: ui.revChat }
