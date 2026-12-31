@@ -924,21 +924,59 @@ Return ONLY a JSON object with keys:
         };
       }
 
-      // Pass 2: Smart web-grounded background verification (per-item label search + step-by-step reasoning)
+      function getMealHistorySnapshot(excludeId) {
+        try {
+          const st = loadStateSync();
+          const days = (st && st.days) || {};
+          const now = new Date();
+          const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+          const out = [];
+          Object.keys(days).sort().reverse().forEach(dk => {
+            const parts = dk.split('-').map(Number);
+            if (parts.length !== 3) return;
+            const dMid = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+            const daysAgo = Math.round((todayMid - dMid) / 86400000);
+            if (daysAgo < 0 || daysAgo > 30) return;
+            const relativeDay = daysAgo === 0 ? 'today' : daysAgo === 1 ? 'yesterday' : `${daysAgo} days ago`;
+            ((days[dk] && days[dk].meals) || []).forEach(m => {
+              if (!m || (excludeId && m.id === excludeId)) return;
+              out.push({
+                date: dk,
+                daysAgo,
+                relativeDay,
+                name: m.name || 'Meal',
+                calories: m.calories || 0,
+                protein: m.protein || 0,
+                carbs: m.carbs || 0,
+                fat: m.fat || 0,
+                rawNote: m.rawNote || '',
+                breakdown: m.breakdown || ''
+              });
+            });
+          });
+          return out.slice(0, 40);
+        } catch {
+          return [];
+        }
+      }
+
+      // Pass 2: Unified tool-calling nutrition agent (web_search, open_food_facts, meal_history, calculate)
       async function verifyMeal({ note, currentMeal, imageBase64, mimeType }) {
         const cfg = getAIConfig();
         if (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
-          const resp = await fetch('/api/verify-meal', {
+          const resp = await fetch('/api/nutrition-agent', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+              mode: 'verify',
               note: note || (currentMeal && currentMeal.name) || '',
               currentMeal,
               imageBase64: imageBase64 || null,
               mimeType: mimeType || 'image/jpeg',
               smartModel: cfg.smartModel || 'google/gemini-4-neon',
               webSearch: !!cfg.webSearch,
-              openRouterKey: cfg.openRouterKey || ''
+              openRouterKey: cfg.openRouterKey || '',
+              mealHistory: getMealHistorySnapshot(currentMeal && currentMeal.id)
             })
           });
           if (!resp.ok) {
@@ -989,9 +1027,31 @@ Instructions:
         };
       }
 
-      // Follow-up meal chat (e.g., "actually only ate half", "used light hummus")
+      // Follow-up meal chat — uses the exact same tool-calling agent (web_search, meal_history, open_food_facts, calculate)
       async function refineMeal({ meal, history, userMessage }) {
         const cfg = getAIConfig();
+        if (typeof location !== 'undefined' && /^https?:/.test(location.protocol)) {
+          const resp = await fetch('/api/nutrition-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'refine',
+              meal,
+              history: history || [],
+              userMessage,
+              smartModel: cfg.smartModel || 'google/gemini-4-neon',
+              webSearch: !!cfg.webSearch,
+              openRouterKey: cfg.openRouterKey || '',
+              mealHistory: getMealHistorySnapshot(meal && meal.id)
+            })
+          });
+          if (!resp.ok) {
+            const errTxt = await resp.text().catch(() => '');
+            if (resp.status === 503 && errTxt.includes('NO_SERVER_KEY')) throw new Error('NO_KEY');
+            throw new Error('Chat error (' + resp.status + '): ' + errTxt.slice(0, 140));
+          }
+          return await resp.json();
+        }
         const sys = `You are a concise nutrition assistant inside a meal tracker. The user is refining a logged meal.
 Current meal state:
 - Name: ${meal.name}
