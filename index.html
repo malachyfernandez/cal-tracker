@@ -524,9 +524,9 @@
     </div>
     <div class="preset-row" id="modelPresets">
       <button class="preset-btn" data-model="google/gemini-4-neon">gemini-4-neon</button>
-      <button class="preset-btn" data-model="google/gemini-2.5-pro">gemini-2.5-pro</button>
-      <button class="preset-btn" data-model="google/gemini-2.5-flash">gemini-2.5-flash</button>
-      <button class="preset-btn" data-model="anthropic/claude-sonnet-4">claude-sonnet-4</button>
+      <button class="preset-btn" data-model="google/gemini-4-hydrogen">gemini-4-hydrogen</button>
+      <button class="preset-btn" data-model="anthropic/claude-sonnet-5.6">claude-sonnet-5.6</button>
+      <button class="preset-btn" data-model="openai/gpt-4.1-mini">gpt-4.1-mini</button>
     </div>
     <div class="set-row"><div>Web search grounding<small>Look up current brand nutrition labels</small></div><button class="switch" id="setWebSearch" role="switch"></button></div>
 
@@ -719,7 +719,7 @@
       const AI_KEY = 'pulse_pace_ai_cfg_v1';
       const DEFAULT_AI = {
         openRouterKey: '',
-        fastModel: 'google/gemini-2.5-flash',
+        fastModel: 'google/gemini-4-hydrogen',
         smartModel: 'google/gemini-4-neon',
         webSearch: true
       };
@@ -834,13 +834,13 @@
           'Content-Type': 'application/json'
         };
         let resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
-        // If web plugin or specific model slug is rejected, cleanly retry once without web plugin or with gemini-2.5-flash fallback
+        // If web plugin or specific model slug is rejected, cleanly retry once without web plugin or with gemini-4-hydrogen fallback
         if (!resp.ok && webSearch) {
           delete body.plugins;
           resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         }
-        if (!resp.ok && model !== 'google/gemini-2.5-flash') {
-          body.model = 'google/gemini-2.5-flash';
+        if (!resp.ok && model !== 'google/gemini-4-hydrogen') {
+          body.model = 'google/gemini-4-hydrogen';
           if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
           resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         }
@@ -903,7 +903,7 @@ Return ONLY a JSON object with keys:
         let raw = '';
         if (hasOpenRouter()) {
           raw = await callOpenRouter({
-            model: cfg.fastModel || 'google/gemini-2.5-flash',
+            model: cfg.fastModel || 'google/gemini-4-hydrogen',
             messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
             webSearch: false,
             maxTokens: 350
