@@ -1,0 +1,2543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>Pulse &amp; Pace</title>
+<!-- === SECTION: TOKENS & CSS === -->
+<style>
+  :root {
+    --bg: #000000; --surface: #0a0a0a; --surface-2: #121212;
+    --border: #1e1e1e; --border-strong: #2c2c2e;
+    --text: #ffffff; --text-muted: #8e8e93; --text-dim: #48484a;
+    --emerald: #10b981; --emerald-dim: rgba(16, 185, 129, 0.14); --danger: #ef4444;
+    --ease-out: cubic-bezier(0.16, 1, 0.3, 1);          /* exponential ease-out */
+    --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);       /* iOS-style sheet curve */
+    --spring: cubic-bezier(0.34, 1.4, 0.5, 1);          /* light overshoot */
+    --pad: 20px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+    font-size: 14px; line-height: 1.4; overflow: hidden; -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: none; border: 0; cursor: pointer; }
+  .num, .tabular { font-variant-numeric: tabular-nums; }
+  .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+  .muted { color: var(--text-muted); } .dim { color: var(--text-dim); }
+
+  /* shell */
+  #app {
+    display: flex; flex-direction: column; height: 100dvh; max-width: 460px; margin: 0 auto; background: var(--bg);
+    transform-origin: 50% 0; overflow: hidden;
+    transition: transform 0.5s var(--ease-sheet), opacity 0.5s var(--ease-sheet), border-radius 0.5s var(--ease-sheet);
+  }
+  body.sheet-open #app { transform: translateY(10px) scale(0.97); opacity: 0.65; border-radius: 16px 16px 0 0; }
+  header { height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 var(--pad); }
+  .brand { font-size: 15px; font-weight: 650; letter-spacing: -0.02em; }
+  .brand span { color: var(--text-dim); font-weight: 400; }
+  .hdr-r { display: flex; align-items: center; gap: 2px; }
+  #dateLabel { color: var(--text-muted); font-size: 12px; margin-right: 6px; }
+  .icon-btn { width: 36px; height: 36px; display: grid; place-items: center; color: var(--text-muted); border-radius: 8px; transition: color 0.2s, transform 0.25s var(--spring); }
+  .icon-btn:active { transform: scale(0.9); color: var(--text); }
+  .icon-btn svg { width: 18px; height: 18px; }
+
+  .tabs { position: relative; flex-shrink: 0; display: grid; grid-template-columns: repeat(5, 1fr); border-bottom: 1px solid var(--border); padding: 0 8px; }
+  .tab-btn { color: var(--text-muted); font-size: 13px; font-weight: 500; padding: 10px 0 11px; transition: color 0.25s; }
+  .tab-btn.active { color: var(--text); }
+  .tab-ind { position: absolute; left: 0; bottom: -1px; height: 1.5px; width: 1px; background: var(--text); transform-origin: 0 50%; transition: transform 0.5s var(--spring); will-change: transform; }
+
+  main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .view { display: none; flex: 1; min-height: 0; flex-direction: column; }
+  .view.active { display: flex; }
+  .panel { flex-shrink: 0; padding: 18px var(--pad) 16px; border-bottom: 1px solid var(--border); }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--pad) 40px; overscroll-behavior: contain; scrollbar-width: none; }
+  .scroll::-webkit-scrollbar { display: none; }
+  .list-head { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 0 8px; }
+  .empty { color: var(--text-muted); font-size: 13px; padding: 28px 0; }
+
+  /* controls */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 44px; padding: 0 14px; border-radius: 10px;
+    border: 1px solid var(--border-strong); color: var(--text); font-size: 14px; font-weight: 500; white-space: nowrap;
+    transition: transform 0.3s var(--spring), background 0.2s, border-color 0.2s, opacity 0.2s;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: #fff; color: #000; border-color: #fff; font-weight: 600; }
+  .btn-hero { width: 100%; height: 54px; font-size: 16px; border-radius: 12px; letter-spacing: -0.01em; }
+  .btn-quiet { color: var(--text-muted); border-color: var(--border); }
+  .btn[disabled] { opacity: 0.35; pointer-events: none; }
+  .btn.busy { pointer-events: none; position: relative; overflow: hidden; }
+  .btn.busy::after { content: ""; position: absolute; left: 0; bottom: 0; height: 2px; width: 40%; background: #000; animation: busy 0.9s var(--ease-out) infinite; }
+  @keyframes busy { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+  .text-btn { color: var(--text-muted); font-size: 12px; font-weight: 500; padding: 6px 0; }
+  .text-btn:active { color: var(--text); }
+  input[type=text], input[type=number], .field {
+    width: 100%; height: 44px; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text);
+    padding: 0 12px; border-radius: 10px; font-size: 16px; outline: none; transition: border-color 0.2s, background 0.3s;
+    -moz-appearance: textfield; appearance: textfield;
+  }
+  input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { -webkit-appearance: none; }
+  input::placeholder { color: var(--text-dim); }
+  input:focus { border-color: #636366; }
+  .pulse { animation: pulse 1.1s var(--ease-out); }
+  @keyframes pulse { 0% { border-color: #fff; background: #1c1c1e; } 100% { border-color: var(--border-strong); background: var(--surface); } }
+  .lbl { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 6px; letter-spacing: 0.02em; }
+  .unit-field { position: relative; }
+  .unit-field input { padding-right: 40px; }
+  .unit-field i { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 12px; color: var(--text-muted); pointer-events: none; }
+
+  /* segmented text control with measured underline */
+  .seg { position: relative; display: flex; gap: 18px; }
+  .seg button { color: var(--text-muted); font-size: 13px; font-weight: 500; padding: 4px 0 8px; transition: color 0.25s; }
+  .seg button.on { color: var(--text); }
+  .seg .seg-ind { position: absolute; left: 0; bottom: 0; height: 1.5px; width: 1px; background: var(--text); transform-origin: 0 50%; transition: transform 0.45s var(--spring); }
+
+  /* liquid disclosure */
+  .disclose { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.46s var(--ease-out), opacity 0.3s; opacity: 0; }
+  .disclose.open { grid-template-rows: 1fr; opacity: 1; }
+  .disclose > div { overflow: hidden; min-height: 0; }
+
+  /* log rows */
+  .row { display: grid; grid-template-columns: 54px 1fr auto 28px; align-items: center; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); overflow: hidden; }
+  .row .t { color: var(--text-muted); font-size: 12px; }
+  .row .n { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .d { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .k { font-size: 14px; font-weight: 500; text-align: right; }
+  .row .k.earn { color: var(--emerald); }
+  .row .x { color: var(--text-dim); width: 28px; height: 28px; display: grid; place-items: center; }
+  .row .x svg { width: 12px; height: 12px; }
+
+  /* TODAY */
+  .hero-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .hero-num { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 2px -3px; }
+  #remainingVal { font-size: 76px; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
+  .hero-num small { font-size: 13px; color: var(--text-muted); }
+  #breakdownLine { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+  .hair { height: 2px; background: var(--border); margin: 12px 0 14px; position: relative; overflow: hidden; border-radius: 1px; }
+  .hair i { position: absolute; inset: 0; background: var(--text); transform-origin: 0 50%; transform: scaleX(0); transition: transform 0.7s var(--ease-out), background 0.4s; }
+  .macros { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+  .macros strong { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; transition: color 0.4s; }
+  .macros .cf { color: var(--text-muted); font-size: 12px; }
+  .macros .cf b { color: var(--text); font-weight: 500; }
+  #proteinBar { margin: 8px 0 18px; }
+  .protein.hit strong, .protein.hit .ptag { color: var(--emerald); }
+  .protein.hit + #proteinBar i { background: var(--emerald); }
+  #proteinBar::after { content: ""; position: absolute; inset: 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.75), transparent); transform: translateX(-110%); }
+  #proteinBar.lock::after { animation: sheen 1.1s 0.25s var(--ease-out); }
+  @keyframes sheen { to { transform: translateX(320%); } }
+  .secondary { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .secondary .btn { height: 40px; font-size: 13px; }
+
+  /* FOOD */
+  .photo { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 12px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--text-muted); font-size: 13px; margin-bottom: 8px; cursor: pointer; }
+  .photo svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .photo img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; display: none; }
+  .photo.has img { display: block; } .photo.has svg { display: none; } .photo.has { border-style: solid; color: var(--text); }
+  .photo input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .stack > * + * { margin-top: 8px; }
+  .recent { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border); width: 100%; text-align: left; }
+  .recent .plus { color: var(--text-muted); width: 28px; height: 28px; display: grid; place-items: center; }
+  .recent .plus svg { width: 14px; height: 14px; }
+
+  /* LIFT */
+  .ex { position: relative; padding: 16px 0 17px; }
+  .ex-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .ex h3 { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; display: flex; align-items: center; gap: 6px; }
+  .ex-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .tick { width: 14px; height: 14px; flex-shrink: 0; }
+  .tick path { fill: none; stroke: var(--emerald); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 16; stroke-dashoffset: 16; transition: stroke-dashoffset 0.4s var(--ease-out); }
+  .ex.complete .tick path { stroke-dashoffset: 0; }
+  .form-btn { display: flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: 12px; font-weight: 500; padding: 2px 0 6px 8px; flex-shrink: 0; }
+  .form-btn svg { width: 10px; height: 10px; transition: transform 0.4s var(--ease-out); }
+  .ex.open .form-btn { color: var(--text); } .ex.open .form-btn svg { transform: rotate(180deg); }
+  .ex-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }
+  .chips { display: flex; gap: 6px; }
+  .chip { position: relative; width: 42px; height: 40px; border-radius: 10px; border: 1px solid var(--border-strong); color: var(--text-muted); font-size: 14px; font-weight: 500; transition: transform 0.35s var(--spring), border-color 0.3s, background 0.3s; }
+  .chip:active { transform: scale(0.92); }
+  .chip span { transition: opacity 0.2s, transform 0.3s var(--ease-out); display: block; }
+  .chip svg { position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; }
+  .chip svg path { fill: none; stroke: var(--emerald); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset 0.38s var(--ease-out) 0.05s; }
+  .chip.done { border-color: rgba(16,185,129,0.45); background: var(--emerald-dim); }
+  .chip.done span { opacity: 0; transform: scale(0.6); }
+  .chip.done svg path { stroke-dashoffset: 0; }
+  .wr { display: flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; }
+  .wr .unit-field { width: 70px; } .wr input { height: 40px; padding: 0 24px 0 6px; font-size: 15px; text-align: right; }
+  .wr input.reps { width: 46px; padding: 0; text-align: center; }
+  .wr .unit-field i { right: 7px; font-size: 10px; }
+  .ex-foot { display: flex; justify-content: flex-end; align-items: baseline; gap: 10px; font-size: 12px; color: var(--text-muted); margin-top: 8px; min-height: 17px; }
+  .pr { color: var(--emerald); font-weight: 700; letter-spacing: 0.08em; font-size: 11px; opacity: 0; transform: translateY(4px); transition: opacity 0.35s, transform 0.5s var(--spring); }
+  .pr.on { opacity: 1; transform: none; }
+  .ex-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--border); }
+  .ex-bar i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--emerald); transform-origin: 0 50%; transform: scaleX(0); transition: transform 0.6s var(--ease-out); }
+  .demo { padding-top: 14px; }
+  .demo-svg { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: #000; aspect-ratio: 320 / 170; }
+  .demo-svg svg { display: block; width: 100%; height: 100%; }
+  .demo-ctl { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+  .pp { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; font-weight: 500; padding: 4px 0; min-width: 64px; }
+  .pp svg { width: 10px; height: 10px; fill: currentColor; }
+  .tut { color: var(--text-muted); text-decoration: none; font-weight: 500; padding: 4px 0; }
+  .tut:active { color: var(--text); }
+  .cue { font-size: 13px; color: var(--text-muted); margin-top: 6px; line-height: 1.45; }
+  .cue b { color: var(--text); font-weight: 500; }
+  .finish { margin-top: 20px; }
+  .finish .btn { width: 100%; height: 50px; }
+  .finish p { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+  .lift-panel { display: flex; justify-content: space-between; align-items: flex-end; padding-bottom: 0; }
+  .lift-panel .seg button { padding-bottom: 14px; font-size: 14px; }
+  .lift-panel .hint { font-size: 12px; color: var(--text-muted); padding-bottom: 14px; }
+
+  /* RUN */
+  .race { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 14px; }
+  .race .big { font-size: 34px; font-weight: 600; letter-spacing: -0.04em; line-height: 1; }
+  .race .big small { font-size: 12px; font-weight: 400; color: var(--text-muted); letter-spacing: 0; margin-left: 4px; }
+  .run-in { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .run-live { display: flex; justify-content: space-between; align-items: baseline; margin: 12px 0; }
+  .run-live .stat { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+  .run-live .stat small { font-size: 12px; font-weight: 400; color: var(--text-muted); margin-left: 3px; letter-spacing: 0; }
+  .pending { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-muted); padding-top: 10px; }
+  .wk { display: flex; justify-content: space-between; align-items: baseline; padding: 18px 0 6px; }
+  .wk b { font-size: 13px; font-weight: 600; } .wk span { font-size: 12px; color: var(--text-muted); }
+  .wk.now b::after { content: "This week"; color: var(--text-muted); font-weight: 400; margin-left: 8px; }
+  .run { display: grid; grid-template-columns: 28px 34px 1fr auto; align-items: center; gap: 8px; width: 100%; text-align: left; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 14px; transition: opacity 0.3s; }
+  .run .dy { color: var(--text-muted); font-size: 12px; }
+  .run .mi { font-weight: 500; }
+  .run.rest { opacity: 0.4; pointer-events: none; }
+  .run.done .lb, .run.done .mi { color: var(--text-muted); }
+  .run.sel .lb { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--text-dim); }
+  .ck { width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--border-strong); display: grid; place-items: center; transition: border-color 0.3s, background 0.3s, transform 0.35s var(--spring); }
+  .ck svg { width: 12px; height: 12px; }
+  .ck path { fill: none; stroke: var(--emerald); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 20; stroke-dashoffset: 20; transition: stroke-dashoffset 0.4s var(--ease-out); }
+  .run.done .ck { border-color: rgba(16,185,129,0.45); background: var(--emerald-dim); }
+  .run.done .ck path { stroke-dashoffset: 0; }
+
+  /* PROGRESS */
+  .weigh { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; padding: 18px 0 4px; }
+  .chart-head .v { font-size: 30px; font-weight: 600; letter-spacing: -0.04em; }
+  .chart-head .v small { font-size: 12px; font-weight: 400; color: var(--text-muted); letter-spacing: 0; margin-left: 4px; }
+  #chart { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+  .trio { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); margin-top: 6px; }
+  .trio > div { padding: 12px 0 12px 12px; border-left: 1px solid var(--border); }
+  .trio > div:first-child { border-left: 0; padding-left: 0; }
+  .trio b, .quad b { display: block; font-size: 18px; font-weight: 600; letter-spacing: -0.02em; }
+  .trio span, .quad span { font-size: 11px; color: var(--text-muted); }
+  .grid30 { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+  .grid30 i { aspect-ratio: 1; border-radius: 3px; background: var(--surface-2); }
+  .grid30 i.l1 { background: #3a3a3c; } .grid30 i.l2 { background: #d1d1d6; }
+  .grid30 i.today { box-shadow: inset 0 0 0 1px #8e8e93; }
+  .quad { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border); }
+  .quad > div { padding: 12px 0; }
+
+  /* sheets */
+  .scrim { position: fixed; inset: 0; background: rgba(0,0,0,0.5); opacity: 0; pointer-events: none; transition: opacity 0.4s var(--ease-sheet); z-index: 10; }
+  body.sheet-open .scrim { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: fixed; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 460px; max-height: 88dvh; z-index: 11;
+    background: var(--surface); border-top: 1px solid var(--border-strong); border-radius: 16px 16px 0 0;
+    transform: translateY(105%); transition: transform 0.5s var(--ease-sheet); display: flex; flex-direction: column; visibility: hidden;
+  }
+  .sheet.open { transform: none; visibility: visible; }
+  .sheet.closing { visibility: visible; }
+  .sheet.drag { transition: none; }
+  .grab { padding: 8px 0 4px; touch-action: none; cursor: grab; flex-shrink: 0; }
+  .grab::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--border-strong); margin: 0 auto; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; padding: 6px var(--pad) 12px; flex-shrink: 0; }
+  .sheet-head h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.02em; }
+  .sheet-body { padding: 0 var(--pad) calc(24px + env(safe-area-inset-bottom)); overflow-y: auto; }
+  .sheet input { background: var(--surface-2); }
+  .set-row { display: flex; justify-content: space-between; align-items: center; min-height: 52px; border-bottom: 1px solid var(--border); gap: 12px; }
+  .set-row .unit-field { width: 116px; } .set-row input { text-align: right; height: 38px; }
+  .set-row small { display: block; font-size: 12px; color: var(--text-muted); }
+  .switch { width: 42px; height: 26px; border-radius: 13px; background: var(--border-strong); position: relative; transition: background 0.3s; flex-shrink: 0; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #8e8e93; transition: transform 0.4s var(--spring), background 0.3s; }
+  .switch[aria-checked=true] { background: #fff; } .switch[aria-checked=true]::after { transform: translateX(16px); background: #000; }
+  .sheet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; margin-top: 16px; }
+  .quiet-actions { display: flex; gap: 20px; padding-top: 14px; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
+
+  /* === UPGRADES: VERIFY STRIP, MEAL CHAT, AI SETTINGS & BACKUP === */
+  .verify-bar {
+    flex-shrink: 0; display: grid; grid-template-rows: 0fr; opacity: 0;
+    border-bottom: 0 solid var(--border); background: var(--surface);
+    transition: grid-template-rows 0.35s var(--ease-out), opacity 0.25s, border-bottom-width 0.25s;
+  }
+  .verify-bar.on { grid-template-rows: 1fr; opacity: 1; border-bottom-width: 1px; }
+  .verify-bar > div { overflow: hidden; min-height: 0; }
+  .verify-inner {
+    height: 28px; padding: 0 var(--pad); display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; font-size: 11px; color: var(--text-muted);
+  }
+  .verify-l { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .verify-l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vdot { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); flex-shrink: 0; animation: vpulse 1.3s ease-in-out infinite; }
+  @keyframes vpulse { 0%, 100% { opacity: 0.28; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
+  .row[data-kind="meal"] { cursor: pointer; }
+  .row-status { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-size: 10.5px; color: var(--emerald); font-weight: 500; }
+  .row-status.muted { color: var(--text-muted); }
+
+  /* Minimal -> Expandable Meal Chat */
+  .chat-wrap { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .chat-thread { max-height: 170px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 10px; scrollbar-width: none; }
+  .chat-thread::-webkit-scrollbar { display: none; }
+  .msg { font-size: 12.5px; line-height: 1.42; max-width: 90%; padding: 7px 10px; border-radius: 9px; }
+  .msg.u { align-self: flex-end; background: var(--surface-2); border: 1px solid var(--border-strong); color: var(--text); }
+  .msg.a { align-self: flex-start; background: transparent; border: 1px solid var(--border); color: var(--text-muted); }
+  .msg.a b { color: var(--text); font-weight: 500; }
+  .msg .delta { display: block; margin-top: 3px; font-size: 11px; color: var(--emerald); }
+  .chat-bar { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+  .chat-bar input { height: 38px; font-size: 13.5px; padding: 0 11px; }
+  .chat-bar .btn { height: 38px; padding: 0 12px; font-size: 12.5px; }
+
+  /* Breakdown & pending update */
+  .math-box { margin-top: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: #050505; font-size: 12px; color: var(--text-muted); white-space: pre-wrap; line-height: 1.5; max-height: 160px; overflow-y: auto; }
+  .pending-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; border: 1px solid rgba(16,185,129,0.35); background: var(--emerald-dim); border-radius: 9px; font-size: 12px; margin-bottom: 10px; }
+  .pending-banner .btn { height: 30px; padding: 0 10px; font-size: 11.5px; }
+
+  /* Settings AI + Backup additions */
+  .set-sec { padding: 16px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+  .preset-row { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 10px; border-bottom: 1px solid var(--border); }
+  .preset-btn { font-size: 11px; color: var(--text-muted); border: 1px solid var(--border-strong); border-radius: 6px; padding: 4px 8px; transition: color 0.15s, border-color 0.15s; }
+  .preset-btn.on, .preset-btn:active { color: var(--text); border-color: var(--text); }
+  .backup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px 0 6px; }
+  .backup-grid .btn { height: 38px; font-size: 12.5px; }
+  .paste-area { width: 100%; min-height: 76px; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: 8px; color: var(--text); padding: 8px 10px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin: 8px 0; outline: none; }
+  .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translate(-50%, 16px); background: #fff; color: #000; font-size: 12px; font-weight: 600; padding: 8px 14px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.25s var(--ease-out); z-index: 40; white-space: nowrap; }
+  .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+</style>
+</head>
+<body>
+<!-- === SECTION: HTML SHELL === -->
+<div id="app">
+  <header>
+    <div class="brand">Pulse <span>&amp;</span> Pace</div>
+    <div class="hdr-r">
+      <span id="dateLabel" class="tabular"></span>
+      <button class="icon-btn" id="accountBtn" aria-label="Account"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="7" r="3.2"/><path d="M3.5 17c.8-3 3.4-4.6 6.5-4.6s5.700 1.600 6.500 4.600"/></svg></button>
+      <button class="icon-btn" id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg></button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabBar" role="tablist">
+    <button class="tab-btn active" data-tab="today" role="tab">Today</button>
+    <button class="tab-btn" data-tab="food" role="tab">Food</button>
+    <button class="tab-btn" data-tab="lift" role="tab">Lift</button>
+    <button class="tab-btn" data-tab="run" role="tab">Run</button>
+    <button class="tab-btn" data-tab="progress" role="tab">Progress</button>
+    <span class="tab-ind" id="tabInd"></span>
+  </nav>
+  <div class="verify-bar" id="verifyBar" aria-live="polite"><div>
+    <div class="verify-inner">
+      <div class="verify-l"><span class="vdot"></span><span id="verifyText">Verifying meal…</span></div>
+      <span class="num" id="verifyCount"></span>
+    </div>
+  </div></div>
+
+
+  <main id="viewport">
+    <!-- TODAY -->
+    <section class="view active" id="view-today">
+      <div class="panel">
+        <div class="hero-top">
+          <div class="eyebrow" id="remainingLabel">Remaining</div>
+          <div class="seg" id="modeToggle" role="group" aria-label="Calorie mode">
+            <button data-mode="net">Net</button><button data-mode="fixed">Fixed</button><span class="seg-ind"></span>
+          </div>
+        </div>
+        <div class="hero-num"><span id="remainingVal" class="tabular">1,850</span><small>kcal</small></div>
+        <div id="breakdownLine" class="tabular">1,850 base + 0 burned − 0 eaten</div>
+        <div class="hair" id="budgetBar"><i></i></div>
+        <div class="macros protein" id="proteinBlock">
+          <div><span class="muted">Protein</span>&ensp;<strong id="proteinVal">0</strong><span class="muted ptag"> / <span id="proteinTarget">120</span> g</span></div>
+          <div class="cf">Carbs <b id="carbsVal">0</b> g&ensp;·&ensp;Fat <b id="fatVal">0</b> g</div>
+        </div>
+        <div class="hair" id="proteinBar"><i></i></div>
+        <button class="btn btn-primary btn-hero" data-goto="food">Log Meal</button>
+        <div class="secondary">
+          <button class="btn btn-quiet" data-goto="lift">Log Lift</button>
+          <button class="btn btn-quiet" data-goto="run">Log Run</button>
+        </div>
+      </div>
+      <div class="scroll" id="todayLog"></div>
+    </section>
+
+    <!-- FOOD -->
+    <section class="view" id="view-food">
+      <div class="panel">
+        <div class="seg" id="foodMode" style="margin-bottom:12px">
+          <button data-food="ai" id="aiMealBtn">Photo or describe</button><button data-food="manual" id="manualMealBtn">Manual</button><span class="seg-ind"></span>
+        </div>
+        <div class="disclose open" id="foodAI"><div>
+          <label class="photo" id="photoLabel">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2.500 6.500h3l1.300-2h6.400l1.300 2h3v9.500h-15z"/><circle cx="10" cy="11" r="3"/></svg>
+            <img id="photoThumb" alt="" /><span id="photoText">Add a photo of your meal</span>
+            <input type="file" id="mealPhotoInput" accept="image/*" capture="environment" />
+          </label>
+          <input type="text" id="mealNoteInput" placeholder="Describe it — sofritas bowl, rice, guac" autocomplete="off" style="margin-bottom:8px" />
+          <button class="btn btn-primary" id="analyzeMealBtn" style="width:100%;height:48px">Analyze Meal</button>
+        </div></div>
+        <div class="disclose" id="foodManual"><div class="stack">
+          <input type="text" id="manName" placeholder="Meal name" autocomplete="off" />
+          <div class="grid4">
+            <div class="unit-field"><input type="text" inputmode="numeric" id="manKcal" placeholder="0" /><i>kcal</i></div>
+            <div class="unit-field"><input type="text" inputmode="numeric" id="manP" placeholder="0" /><i>P</i></div>
+            <div class="unit-field"><input type="text" inputmode="numeric" id="manC" placeholder="0" /><i>C</i></div>
+            <div class="unit-field"><input type="text" inputmode="numeric" id="manF" placeholder="0" /><i>F</i></div>
+          </div>
+          <button class="btn btn-primary" id="manualLogBtn" style="width:100%;height:48px">Log Meal</button>
+        </div></div>
+      </div>
+      <div class="scroll" id="foodList"></div>
+    </section>
+
+    <!-- LIFT -->
+    <section class="view" id="view-lift">
+      <div class="panel lift-panel">
+        <div class="seg" id="workoutSeg">
+          <button data-workout="A">A · Glutes &amp; Hips</button><button data-workout="B">B · Shape &amp; Deep Core</button><span class="seg-ind"></span>
+        </div>
+        <span class="hint num" id="liftHint"></span>
+      </div>
+      <div class="scroll" id="liftList"></div>
+    </section>
+
+    <!-- RUN -->
+    <section class="view" id="view-run">
+      <div class="panel">
+        <div class="race">
+          <div><div class="eyebrow">Pittsburgh Half · May 2, 2027</div><div class="muted" id="raceWeek" style="font-size:13px;margin-top:3px"></div></div>
+          <div class="big tabular"><span id="raceDays">--</span><small>days</small></div>
+        </div>
+        <div class="run-in">
+          <div class="unit-field"><input type="text" inputmode="decimal" id="runDist" value="6.0" aria-label="Miles" /><i>mi</i></div>
+          <div class="unit-field"><input type="text" inputmode="numeric" id="runDur" value="65" aria-label="Minutes" /><i>min</i></div>
+        </div>
+        <div class="run-live">
+          <div class="stat tabular"><span id="runPace">10:50</span><small>/mi</small></div>
+          <div class="seg" id="surfaceSeg"><button data-surface="Treadmill">Treadmill</button><button data-surface="Road">Road</button><button data-surface="Trail">Trail</button><span class="seg-ind"></span></div>
+          <div class="stat tabular"><span id="runKcal">0</span><small>kcal</small></div>
+        </div>
+        <select id="runSurface" hidden><option>Treadmill</option><option>Road</option><option>Trail</option></select>
+        <button class="btn btn-primary" style="width:100%;height:48px" id="logRunBtn">Log Run</button>
+        <div class="disclose" id="pendingWrap"><div><div class="pending"><span id="pendingText"></span><button class="text-btn" id="pendingClear">Clear</button></div></div></div>
+      </div>
+      <div class="scroll" id="runSchedule"></div>
+    </section>
+
+    <!-- PROGRESS -->
+    <section class="view" id="view-progress">
+      <div class="panel weigh">
+        <div class="unit-field"><input type="text" inputmode="decimal" id="weighInInput" placeholder="Today's weight" /><i>lb</i></div>
+        <button class="btn btn-primary" id="saveWeightBtn">Log Weight</button>
+      </div>
+      <div class="scroll" id="progressBody"></div>
+    </section>
+  </main>
+</div>
+
+<div class="scrim" id="scrim"></div>
+
+<section class="sheet" id="sheet-review" aria-label="Review meal">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2>Review meal</h2><span class="muted" style="font-size:12px">Edit anything that looks off</span></div>
+  <div class="sheet-body stack">
+    <div><label class="lbl" for="revName">Meal</label><input type="text" id="revName" autocomplete="off" /></div>
+    <div class="grid4">
+      <div><label class="lbl" for="revKcal">Calories</label><input type="text" inputmode="numeric" id="revKcal" /></div>
+      <div><label class="lbl" for="revP">Protein g</label><input type="text" inputmode="numeric" id="revP" /></div>
+      <div><label class="lbl" for="revC">Carbs g</label><input type="text" inputmode="numeric" id="revC" /></div>
+      <div><label class="lbl" for="revF">Fat g</label><input type="text" inputmode="numeric" id="revF" /></div>
+    </div>
+    <div class="chat-wrap">
+      <div class="disclose" id="revChatWrap"><div><div class="chat-thread" id="revChatThread"></div></div></div>
+      <div class="chat-bar">
+        <input type="text" id="revChatInput" placeholder='Refine — e.g. "only ate half" or "no oil"' autocomplete="off" />
+        <button class="btn" id="revChatSend">Ask</button>
+      </div>
+    </div>
+    <div class="sheet-actions"><button class="btn" data-close>Discard</button><button class="btn btn-primary" id="revLogBtn">Log Meal</button></div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-meal" aria-label="Meal details">
+  <div class="grab"></div>
+  <div class="sheet-head">
+    <h2 id="mealSheetTitle">Meal</h2>
+    <span class="muted num" id="mealSheetStatus" style="font-size:12px"></span>
+  </div>
+  <div class="sheet-body stack">
+    <div class="pending-banner" id="mealPendingBanner" style="display:none">
+      <span id="mealPendingText">Verified estimate ready</span>
+      <button class="btn btn-primary" id="mealApplyPending">Apply</button>
+    </div>
+    <div><label class="lbl" for="mdName">Meal</label><input type="text" id="mdName" autocomplete="off" /></div>
+    <div class="grid4">
+      <div><label class="lbl" for="mdKcal">Calories</label><input type="text" inputmode="numeric" id="mdKcal" /></div>
+      <div><label class="lbl" for="mdP">Protein g</label><input type="text" inputmode="numeric" id="mdP" /></div>
+      <div><label class="lbl" for="mdC">Carbs g</label><input type="text" inputmode="numeric" id="mdC" /></div>
+      <div><label class="lbl" for="mdF">Fat g</label><input type="text" inputmode="numeric" id="mdF" /></div>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;padding-top:2px">
+      <button class="text-btn" id="mealMathToggle" style="display:none">Ingredient math ▾</button>
+      <button class="text-btn" id="mealReverifyBtn">Re-verify</button>
+    </div>
+    <div class="disclose" id="mealMathWrap"><div><div class="math-box" id="mealMathBox"></div></div></div>
+    <div class="chat-wrap">
+      <div class="disclose" id="mdChatWrap"><div><div class="chat-thread" id="mdChatThread"></div></div></div>
+      <div class="chat-bar">
+        <input type="text" id="mdChatInput" placeholder='Follow up — e.g. "actually ate half"' autocomplete="off" />
+        <button class="btn" id="mdChatSend">Ask</button>
+      </div>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn" id="mdDeleteBtn" style="color:var(--danger);border-color:var(--border)">Delete</button>
+      <button class="btn btn-primary" id="mdSaveBtn">Save Changes</button>
+    </div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-settings" aria-label="Settings">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2>Settings</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="set-row"><div>Daily baseline</div><div class="unit-field"><input type="text" inputmode="numeric" id="setKcal" /><i>kcal</i></div></div>
+    <div class="set-row"><div>Protein target</div><div class="unit-field"><input type="text" inputmode="numeric" id="setProtein" /><i>g</i></div></div>
+    <div class="set-row"><div>Goal weight</div><div class="unit-field"><input type="text" inputmode="decimal" id="setGoal" /><i>lb</i></div></div>
+    <div class="set-row"><div>Net mode<small>Runs and lifts add to today's budget</small></div><button class="switch" id="setNet" role="switch"></button></div>
+    <div class="set-row"><div>Sound<small>Soft clicks and chimes</small></div><button class="switch" id="setSound" role="switch"></button></div>
+
+    <div class="set-sec">AI &amp; Verification (OpenRouter)</div>
+    <div class="set-row" style="flex-direction:column;align-items:stretch;padding:10px 0;gap:6px">
+      <label class="lbl" for="setOrKey" style="margin:0">OpenRouter API key <span class="dim">(stored only on this device)</span></label>
+      <input type="password" id="setOrKey" placeholder="sk-or-v1-..." autocomplete="off" style="height:38px;font-size:13.5px" />
+    </div>
+    <div class="set-row" style="flex-direction:column;align-items:stretch;padding:10px 0 6px;gap:6px;border-bottom:0">
+      <label class="lbl" for="setSmartModel" style="margin:0">Smart verification &amp; chat model</label>
+      <input type="text" id="setSmartModel" placeholder="google/gemini-4-neon" autocomplete="off" style="height:38px;font-size:13.5px" />
+    </div>
+    <div class="preset-row" id="modelPresets">
+      <button class="preset-btn" data-model="google/gemini-4-neon">gemini-4-neon</button>
+      <button class="preset-btn" data-model="google/gemini-2.5-pro">gemini-2.5-pro</button>
+      <button class="preset-btn" data-model="google/gemini-2.5-flash">gemini-2.5-flash</button>
+      <button class="preset-btn" data-model="anthropic/claude-sonnet-4">claude-sonnet-4</button>
+    </div>
+    <div class="set-row"><div>Web search grounding<small>Look up current brand nutrition labels</small></div><button class="switch" id="setWebSearch" role="switch"></button></div>
+
+    <div class="set-sec">Backup &amp; Restore</div>
+    <div class="backup-grid">
+      <button class="btn" id="copyBackupBtn">Copy Backup</button>
+      <button class="btn" id="pasteBackupBtn">Paste Restore</button>
+      <button class="btn" id="exportJsonBtn">Export .json</button>
+      <button class="btn" id="importJsonBtn">Import .json</button>
+      <input type="file" id="importJsonFile" accept=".json,application/json" style="display:none" />
+    </div>
+    <div class="disclose" id="pasteWrap"><div>
+      <textarea class="paste-area" id="pasteInput" placeholder="Paste your copied Pulse &amp; Pace backup JSON here..."></textarea>
+      <button class="btn btn-primary" id="applyPasteBtn" style="width:100%;height:38px;font-size:13px;margin-bottom:8px">Restore Backup</button>
+    </div></div>
+
+    <div class="quiet-actions"><button class="text-btn" id="resetBtn">Reset all data</button></div>
+  </div>
+</section>
+
+<section class="sheet" id="sheet-account" aria-label="Account">
+  <div class="grab"></div>
+  <div class="sheet-head"><h2>Account</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body">
+    <div class="set-row"><div><span id="authTitle">Local mode</span><small id="authDetail">Your log is saved on this device.</small></div></div>
+    <div class="set-row"><div>Cloud sync<small id="authSync">Off</small></div><button class="btn" id="authActionBtn" style="height:38px">Sign in</button></div>
+  </div>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<!-- === SECTION: INTEGRATION CONTRACT (schema, workouts, plan, adapters) === -->
+<script>
+    /* === INTEGRATION ADAPTERS: GEMINI RE-WIRES HERE === */
+    /* =========================================================================
+       GEMINI CANVAS INTEGRATION CONTRACT — PRESERVE THIS DATA SCHEMA & HOOKS
+       When Devin outputs the upgraded single-file design bundle, keep these
+       exact data structures and Adapter hook names so Gemini can re-wire
+       Firebase Auth/Firestore + Gemini Vision API cleanly in one step.
+       ========================================================================= */
+
+    window.PULSE_PACE_SCHEMA = {
+      profile: {
+        heightInches: 70.5,       // 5'10.5"
+        startWeight: 145,
+        currentWeight: 145,
+        goalWeight: 135,          // ~10 weeks at ~1 lb/wk
+        baselineKcal: 1850,       // Net Mode baseline
+        proteinTarget: 120,       // grams/day
+        netMode: true,            // true = exercise adds to daily budget
+        soundEnabled: true,
+        dietNote: 'plant-based'
+      },
+      days: {
+        // "YYYY-MM-DD": {
+        //   meals: [{ id, name, calories, protein, carbs, fat, ts }],
+        //   exercises: [{ id, type: 'lift'|'run', name, calories, detail, ts }]
+        // }
+      },
+      prevLifts: {
+        // [exerciseId]: { weight: "135", reps: "10", bestWeight: 135, updatedAt }
+      },
+      weighIns: [
+        // { date: "YYYY-MM-DD", weight: 145.0 }
+      ],
+      completedRuns: {
+        // "w1-tue": true
+      }
+    };
+
+    window.WORKOUTS = {
+      A: {
+        title: 'Workout A',
+        subtitle: 'Glutes & Hips',
+        exercises: [
+          {
+            id: 'hip_thrust',
+            name: 'Barbell / Smith Hip Thrusts',
+            sets: 4, reps: '8–12',
+            muscles: ['Gluteus Maximus'],
+            cue: 'Bench just below shoulder blades. Chin tucked, 90° shins at top, 1s pause at full hip extension.',
+            youtubeId: '42lU8xsumBo'
+          },
+          {
+            id: 'rdl',
+            name: 'Romanian Deadlifts (RDLs)',
+            sets: 3, reps: '10–12',
+            muscles: ['Glutes', 'Hamstrings'],
+            cue: 'Soft knees, neutral spine. Push hips straight back toward the wall keeping weights close to thighs.',
+            youtubeId: '5rIqP63yWFg'
+          },
+          {
+            id: 'abduction',
+            name: 'Seated Hip Abduction',
+            sets: 3, reps: '15–20',
+            muscles: ['Gluteus Medius', 'Upper Glutes'],
+            cue: 'Lean slightly forward, drive knees outward with control, pause 1s at peak abduction.',
+            youtubeId: 'tu4o4quPv2k'
+          },
+          {
+            id: 'split_squat',
+            name: 'Bulgarian Split Squats',
+            sets: 3, reps: '10 / leg',
+            muscles: ['Glutes', 'Quads'],
+            cue: 'Slightly longer stance, torso hinged forward ~20°, vertical front shin, drive up through front heel.',
+            youtubeId: 'uBSoEWZu07k'
+          },
+          {
+            id: 'dead_bug',
+            name: 'Dead Bugs',
+            sets: 3, reps: '12 total',
+            muscles: ['Transverse Abdominis'],
+            cue: 'Press lower back flat into floor. Extend opposite arm and leg slowly while exhaling.',
+            youtubeId: 'o4GKiEoYClI'
+          }
+        ]
+      },
+      B: {
+        title: 'Workout B',
+        subtitle: 'Shape & Deep Core',
+        exercises: [
+          {
+            id: 'leg_press',
+            name: 'High-Foot Leg Press',
+            sets: 4, reps: '10–12',
+            muscles: ['Glutes', 'Hamstrings'],
+            cue: 'Feet placed high and shoulder-width on sled. Lower deep without lifting tailbone; press through heels.',
+            youtubeId: 'BnacvXdaxq8'
+          },
+          {
+            id: 'curtsy',
+            name: 'Curtsy Lunges',
+            sets: 3, reps: '12 / leg',
+            muscles: ['Gluteus Medius', 'Glute Max'],
+            cue: 'Step back leg diagonally behind front leg, keep front knee tracking over toes, drop hips straight down.',
+            youtubeId: 'R4Oy7V8fAws'
+          },
+          {
+            id: 'kickback',
+            name: 'Cable Glute Kickbacks',
+            sets: 3, reps: '15 / leg',
+            muscles: ['Gluteus Maximus'],
+            cue: 'Ankle cuff on low pulley, torso hinged ~45°. Extend leg back without arching lower back.',
+            youtubeId: 'n-cgsNePyFo'
+          },
+          {
+            id: 'lat_walk',
+            name: 'Banded Lateral Walks',
+            sets: 3, reps: '20 steps',
+            muscles: ['Gluteus Medius'],
+            cue: 'Mini-band above ankles or knees, quarter-squat stance, step sideways keeping constant band tension.',
+            youtubeId: 'N28Hpdezg7Q'
+          },
+          {
+            id: 'vacuums',
+            name: 'Stomach Vacuums',
+            sets: 4, reps: '20–30s hold',
+            muscles: ['Transverse Abdominis'],
+            cue: 'Exhale all air completely, draw belly button inward and slightly upward toward spine, hold.',
+            youtubeId: 'cub3xhJXsAA'
+          }
+        ]
+      }
+    };
+
+    // 17-Week Pittsburgh Half Marathon Schedule (Race Day: May 2, 2027)
+    window.HALF_PLAN_17W = [
+      { week: 1,  longMi: 6.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.0 }, { id:'thu', day:'Thu', label:'Easy', mi:3.5 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:2.0 }, { id:'sun', day:'Sun', label:'Long Run · Base', mi:6.0 }] },
+      { week: 2,  longMi: 6.5,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.0 }, { id:'thu', day:'Thu', label:'Easy + Strides', mi:4.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:2.0 }, { id:'sun', day:'Sun', label:'Long Run', mi:6.5 }] },
+      { week: 3,  longMi: 7.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.5 }, { id:'thu', day:'Thu', label:'Tempo', mi:4.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:2.5 }, { id:'sun', day:'Sun', label:'Long Run', mi:7.0 }] },
+      { week: 4,  longMi: 6.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.0 }, { id:'thu', day:'Thu', label:'Easy', mi:3.0 }, { id:'sat', day:'Sat', label:'Rest / Opt', mi:2.0 }, { id:'sun', day:'Sun', label:'Cutback Long Run', mi:6.0 }] },
+      { week: 5,  longMi: 7.5,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.5 }, { id:'thu', day:'Thu', label:'Tempo', mi:4.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:2.5 }, { id:'sun', day:'Sun', label:'Long Run', mi:7.5 }] },
+      { week: 6,  longMi: 8.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.0 }, { id:'thu', day:'Thu', label:'Easy + Strides', mi:4.5 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Long Run · Fuel Test', mi:8.0 }] },
+      { week: 7,  longMi: 8.5,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.0 }, { id:'thu', day:'Thu', label:'Tempo', mi:4.5 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Long Run', mi:8.5 }] },
+      { week: 8,  longMi: 7.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.5 }, { id:'thu', day:'Thu', label:'Easy', mi:3.5 }, { id:'sat', day:'Sat', label:'Rest / Opt', mi:2.0 }, { id:'sun', day:'Sun', label:'Cutback Long Run', mi:7.0 }] },
+      { week: 9,  longMi: 9.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.0 }, { id:'thu', day:'Thu', label:'Tempo', mi:5.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Long Run', mi:9.0 }] },
+      { week: 10, longMi: 9.5,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.5 }, { id:'thu', day:'Thu', label:'Race Pace Prep', mi:5.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Long Run', mi:9.5 }] },
+      { week: 11, longMi: 10.0, raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.5 }, { id:'thu', day:'Thu', label:'Tempo', mi:5.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Double-Digit Milestone', mi:10.0 }] },
+      { week: 12, longMi: 8.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.0 }, { id:'thu', day:'Thu', label:'Easy', mi:4.0 }, { id:'sat', day:'Sat', label:'Rest / Opt', mi:2.5 }, { id:'sun', day:'Sun', label:'Cutback Long Run', mi:8.0 }] },
+      { week: 13, longMi: 11.0, raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:5.0 }, { id:'thu', day:'Thu', label:'Hills / Tempo', mi:5.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Long Run · Bridge Prep', mi:11.0 }] },
+      { week: 14, longMi: 12.0, raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:5.0 }, { id:'thu', day:'Thu', label:'Steady State', mi:5.0 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:3.0 }, { id:'sun', day:'Sun', label:'Peak Long Run', mi:12.0 }] },
+      { week: 15, longMi: 10.0, raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.5 }, { id:'thu', day:'Thu', label:'Light Tempo', mi:4.5 }, { id:'sat', day:'Sat', label:'Shakeout (Opt)', mi:2.5 }, { id:'sun', day:'Sun', label:'Begin Taper', mi:10.0 }] },
+      { week: 16, longMi: 7.0,  raceWeek: false, runs: [{ id:'tue', day:'Tue', label:'Easy', mi:4.0 }, { id:'thu', day:'Thu', label:'Easy + Strides', mi:3.5 }, { id:'sat', day:'Sat', label:'Rest', mi:0 }, { id:'sun', day:'Sun', label:'Fresh Legs Taper', mi:7.0 }] },
+      { week: 17, longMi: 13.1, raceWeek: true,  runs: [{ id:'tue', day:'Tue', label:'Easy', mi:3.0 }, { id:'thu', day:'Thu', label:'Shakeout', mi:2.0 }, { id:'sat', day:'Sat', label:'10m Shakeout', mi:1.0 }, { id:'sun', day:'Sun', label:'Pittsburgh Half Marathon', mi:13.1 }] }
+    ];
+
+    // Live Adapters: Instant localStorage + non-blocking Firebase + OpenRouter (Fast, Grounded Smart Verify, Follow-up Chat) + Open Food Facts fallback
+    window.PulsePaceAdapters = (() => {
+      const STATE_KEY = 'pulse_pace_state';
+      const AI_KEY = 'pulse_pace_ai_cfg_v1';
+      const DEFAULT_AI = {
+        openRouterKey: '',
+        fastModel: 'google/gemini-2.5-flash',
+        smartModel: 'google/gemini-4-neon',
+        webSearch: true
+      };
+
+      function getAIConfig() {
+        try {
+          return Object.assign({}, DEFAULT_AI, JSON.parse(localStorage.getItem(AI_KEY) || '{}'));
+        } catch {
+          return Object.assign({}, DEFAULT_AI);
+        }
+      }
+      function setAIConfig(patch) {
+        const next = Object.assign(getAIConfig(), patch || {});
+        try { localStorage.setItem(AI_KEY, JSON.stringify(next)); } catch {}
+        return next;
+      }
+
+      // Optional non-blocking Firebase bridge (activates automatically if hosted in Canvas or Firebase config is present)
+      let fb = { ready: false, db: null, auth: null, user: null, appId: 'pulse_pace', mod: null };
+      async function initFirebaseBackground(onRemoteState) {
+        try {
+          const rawCfg = typeof __firebase_config !== 'undefined' ? __firebase_config : null;
+          if (!rawCfg) return;
+          const cfg = typeof rawCfg === 'string' ? JSON.parse(rawCfg) : rawCfg;
+          if (!cfg || !cfg.apiKey) return;
+          fb.appId = typeof __app_id !== 'undefined' ? String(__app_id) : 'pulse_pace';
+          const [appM, authM, fsM] = await Promise.all([
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js'),
+            import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js')
+          ]);
+          const app = appM.getApps().length ? appM.getApps()[0] : appM.initializeApp(cfg);
+          fb.auth = authM.getAuth(app);
+          fb.db = fsM.getFirestore(app);
+          fb.mod = { ...authM, ...fsM };
+          if (!fb.auth.currentUser) {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+              await authM.signInWithCustomToken(fb.auth, __initial_auth_token).catch(() => authM.signInAnonymously(fb.auth));
+            } else {
+              await authM.signInAnonymously(fb.auth);
+            }
+          }
+          fb.user = fb.auth.currentUser;
+          fb.ready = !!fb.user;
+          if (fb.ready) {
+            const ref = fsM.doc(fb.db, 'artifacts', fb.appId, 'users', fb.user.uid, 'pulse_pace', 'state');
+            const snap = await fsM.getDoc(ref);
+            if (snap.exists() && typeof onRemoteState === 'function') {
+              onRemoteState(snap.data());
+            }
+          }
+        } catch (err) {
+          console.warn('Cloud sync skipped (using local storage):', err && err.message ? err.message : err);
+        }
+      }
+
+      function loadStateSync() {
+        try {
+          const raw = localStorage.getItem(STATE_KEY);
+          return raw ? JSON.parse(raw) : structuredClone(window.PULSE_PACE_SCHEMA);
+        } catch {
+          return structuredClone(window.PULSE_PACE_SCHEMA);
+        }
+      }
+
+      async function loadState() {
+        return loadStateSync();
+      }
+
+      async function saveState(nextState) {
+        try { localStorage.setItem(STATE_KEY, JSON.stringify(nextState)); } catch {}
+        if (fb.ready && fb.db && fb.user && fb.mod) {
+          try {
+            const ref = fb.mod.doc(fb.db, 'artifacts', fb.appId, 'users', fb.user.uid, 'pulse_pace', 'state');
+            await fb.mod.setDoc(ref, nextState, { merge: true });
+          } catch (e) { console.warn('Cloud save failed:', e); }
+        }
+      }
+
+      function parseJsonLoose(text) {
+        if (!text) throw new Error('Empty AI response');
+        const cleaned = String(text).trim();
+        const fenced = cleaned.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (fenced) {
+          try { return JSON.parse(fenced[1].trim()); } catch {}
+        }
+        const first = cleaned.indexOf('{'), last = cleaned.lastIndexOf('}');
+        if (first >= 0 && last > first) {
+          try { return JSON.parse(cleaned.slice(first, last + 1)); } catch {}
+        }
+        return JSON.parse(cleaned);
+      }
+
+      async function callOpenRouter({ model, messages, webSearch, maxTokens = 1400 }) {
+        const cfg = getAIConfig();
+        if (!cfg.openRouterKey) throw new Error('NO_KEY');
+        const body = { model, messages, temperature: 0.2, max_tokens: maxTokens };
+        if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
+        const headers = {
+          'Authorization': 'Bearer ' + cfg.openRouterKey.trim(),
+          'Content-Type': 'application/json',
+          'HTTP-Referer': location.origin || 'https://pulse-and-pace.app',
+          'X-Title': 'Pulse & Pace'
+        };
+        let resp = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(body) });
+        // If web plugin or specific model slug is rejected, cleanly retry once without web plugin or with gemini-2.5-flash fallback
+        if (!resp.ok && webSearch) {
+          delete body.plugins;
+          resp = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(body) });
+        }
+        if (!resp.ok && model !== 'google/gemini-2.5-flash') {
+          body.model = 'google/gemini-2.5-flash';
+          if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
+          resp = await fetch('https://openrouter.ai/api/v1/chat/completions', { method: 'POST', headers, body: JSON.stringify(body) });
+        }
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => '');
+          throw new Error('OpenRouter error (' + resp.status + '): ' + errTxt.slice(0, 140));
+        }
+        const data = await resp.json();
+        const content = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+        if (Array.isArray(content)) return content.map(c => c.text || '').join('\n');
+        return String(content || '');
+      }
+
+      async function callGeminiDirect({ parts, jsonMode }) {
+        const key = (typeof __gemini_api_key !== 'undefined' && __gemini_api_key) ? __gemini_api_key : '';
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`;
+        const payload = { contents: [{ parts }] };
+        if (jsonMode) payload.generationConfig = { responseMimeType: 'application/json' };
+        const resp = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!resp.ok) throw new Error('Gemini API unavailable (' + resp.status + ')');
+        const data = await resp.json();
+        return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      }
+
+      async function searchOpenFoodFacts(query) {
+        try {
+          if (!query || query.length < 3) return '';
+          const url = 'https://world.openfoodfacts.org/cgi/search.pl?search_terms=' + encodeURIComponent(query.slice(0, 80)) + '&search_simple=1&action=process&json=1&page_size=3';
+          const resp = await fetch(url);
+          if (!resp.ok) return '';
+          const d = await resp.json();
+          const items = (d.products || []).slice(0, 3).map(p => {
+            const n = p.nutriments || {};
+            if (!n['energy-kcal_100g']) return null;
+            return `${p.product_name || 'Item'} (${p.brands || ''}): ${Math.round(n['energy-kcal_100g'])} kcal, ${Math.round(n.proteins_100g || 0)}g P, ${Math.round(n.carbohydrates_100g || 0)}g C, ${Math.round(n.fat_100g || 0)}g F per 100g`;
+          }).filter(Boolean);
+          return items.length ? 'Open Food Facts reference hits:\n' + items.join('\n') : '';
+        } catch {
+          return '';
+        }
+      }
+
+      function buildUserContent(text, imageBase64, mimeType) {
+        if (!imageBase64) return text;
+        return [
+          { type: 'text', text },
+          { type: 'image_url', image_url: { url: `data:${mimeType || 'image/jpeg'};base64,${imageBase64}` } }
+        ];
+      }
+
+      // Pass 1: Fast preliminary estimate (~1-2s)
+      async function analyzeMeal({ note, imageBase64, mimeType }) {
+        const cfg = getAIConfig();
+        const prompt = `Estimate calories and macros for this meal quickly. Assume plant-based/vegan when ambiguous unless meat/dairy is explicitly stated.
+Meal description: "${note || 'See attached photo'}"
+Return ONLY a JSON object with keys:
+{"name":"short clean meal name","calories":int,"protein":int,"carbs":int,"fat":int}`;
+
+        let raw = '';
+        if (cfg.openRouterKey) {
+          raw = await callOpenRouter({
+            model: cfg.fastModel || 'google/gemini-2.5-flash',
+            messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
+            webSearch: false,
+            maxTokens: 350
+          });
+        } else {
+          const parts = [{ text: prompt }];
+          if (imageBase64) parts.push({ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } });
+          raw = await callGeminiDirect({ parts, jsonMode: true });
+        }
+        const obj = parseJsonLoose(raw);
+        return {
+          name: String(obj.name || note || 'Meal').slice(0, 80),
+          calories: Math.max(0, Math.round(Number(obj.calories) || 0)),
+          protein: Math.max(0, Math.round(Number(obj.protein) || 0)),
+          carbs: Math.max(0, Math.round(Number(obj.carbs) || 0)),
+          fat: Math.max(0, Math.round(Number(obj.fat) || 0))
+        };
+      }
+
+      // Pass 2: Smart grounded background verification (current brand labels + cooked/dry math)
+      async function verifyMeal({ note, currentMeal, imageBase64, mimeType }) {
+        const cfg = getAIConfig();
+        const offRef = (!cfg.openRouterKey || !cfg.webSearch) ? await searchOpenFoodFacts(note || currentMeal.name) : '';
+        const prompt = `You are a meticulous registered dietitian verifying a meal log.
+User's meal description: "${note || currentMeal.name}"
+Preliminary estimate to audit: ${currentMeal.name} — ${currentMeal.calories} kcal, ${currentMeal.protein}g P, ${currentMeal.carbs}g C, ${currentMeal.fat}g F.
+${offRef ? offRef + '\n' : ''}
+Instructions:
+1. Assume plant-based/vegan if ambiguous unless animal products are specified.
+2. Look up CURRENT official brand nutrition labels when brands are named (e.g., current Banza chickpea pasta formula, specific sauces/hummus).
+3. Account carefully for cooked vs. dry weights (e.g., boiled chickpea pasta is ~2.25x dry weight) and realistic sauce ratios.
+4. Double-check macro-to-calorie math (accounting for high-fiber foods where net carbs/fiber yield <4 kcal/g).
+5. Write a concise, bulleted ingredient-by-ingredient math breakdown (under 140 words), then end with a fenced JSON block:
+\`\`\`json
+{"name":"clean meal name","calories":int,"protein":int,"carbs":int,"fat":int}
+\`\`\``;
+
+        let raw = '';
+        if (cfg.openRouterKey) {
+          raw = await callOpenRouter({
+            model: cfg.smartModel || 'google/gemini-4-neon',
+            messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
+            webSearch: !!cfg.webSearch,
+            maxTokens: 1600
+          });
+        } else {
+          const parts = [{ text: prompt }];
+          if (imageBase64) parts.push({ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } });
+          raw = await callGeminiDirect({ parts, jsonMode: false });
+        }
+        const obj = parseJsonLoose(raw);
+        const breakdown = String(raw).replace(/```(?:json)?[\s\S]*?```/gi, '').trim();
+        return {
+          name: String(obj.name || currentMeal.name || 'Meal').slice(0, 80),
+          calories: Math.max(0, Math.round(Number(obj.calories) || 0)),
+          protein: Math.max(0, Math.round(Number(obj.protein) || 0)),
+          carbs: Math.max(0, Math.round(Number(obj.carbs) || 0)),
+          fat: Math.max(0, Math.round(Number(obj.fat) || 0)),
+          breakdown
+        };
+      }
+
+      // Follow-up meal chat (e.g., "actually only ate half", "used light hummus")
+      async function refineMeal({ meal, history, userMessage }) {
+        const cfg = getAIConfig();
+        const sys = `You are a concise nutrition assistant inside a meal tracker. The user is refining a logged meal.
+Current meal state:
+- Name: ${meal.name}
+- Calories: ${meal.calories} kcal | Protein: ${meal.protein} g | Carbs: ${meal.carbs} g | Fat: ${meal.fat} g
+- Original note: "${meal.rawNote || meal.name}"
+${meal.breakdown ? '- Previous breakdown:\n' + meal.breakdown : ''}
+
+Apply the user's correction accurately (checking current brand labels if needed). Respond in 1-2 short plain sentences explaining the adjustment, and end with a fenced JSON block containing the UPDATED full meal totals:
+\`\`\`json
+{"name":"updated meal name","calories":int,"protein":int,"carbs":int,"fat":int}
+\`\`\``;
+
+        const msgs = [{ role: 'system', content: sys }];
+        (history || []).slice(-6).forEach(m => msgs.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text }));
+        msgs.push({ role: 'user', content: userMessage });
+
+        let raw = '';
+        if (cfg.openRouterKey) {
+          raw = await callOpenRouter({
+            model: cfg.smartModel || 'google/gemini-4-neon',
+            messages: msgs,
+            webSearch: !!cfg.webSearch,
+            maxTokens: 900
+          });
+        } else {
+          const flat = msgs.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
+          raw = await callGeminiDirect({ parts: [{ text: flat }], jsonMode: false });
+        }
+        const obj = parseJsonLoose(raw);
+        const reply = String(raw).replace(/```(?:json)?[\s\S]*?```/gi, '').trim() || 'Updated macros.';
+        return {
+          reply,
+          name: String(obj.name || meal.name || 'Meal').slice(0, 80),
+          calories: Math.max(0, Math.round(Number(obj.calories) || 0)),
+          protein: Math.max(0, Math.round(Number(obj.protein) || 0)),
+          carbs: Math.max(0, Math.round(Number(obj.carbs) || 0)),
+          fat: Math.max(0, Math.round(Number(obj.fat) || 0))
+        };
+      }
+
+      async function getAuthStatus() {
+        if (fb.ready && fb.user) {
+          return { signedIn: !fb.user.isAnonymous, email: fb.user.email || (fb.user.isAnonymous ? 'Anonymous Cloud Session' : fb.user.uid), mode: 'cloud' };
+        }
+        return { signedIn: false, email: null, mode: 'local' };
+      }
+
+      async function signInGoogle() {
+        if (!fb.auth || !fb.mod) throw new Error('Cloud sign-in is only available when connected to Firebase.');
+        const provider = new fb.mod.GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const res = await fb.mod.signInWithPopup(fb.auth, provider);
+        fb.user = res.user;
+        fb.ready = true;
+        return getAuthStatus();
+      }
+
+      async function signOutGoogle() {
+        if (!fb.auth || !fb.mod) return;
+        await fb.mod.signOut(fb.auth);
+        fb.user = null;
+        fb.ready = false;
+      }
+
+      return {
+        loadStateSync, loadState, saveState, initFirebaseBackground,
+        getAIConfig, setAIConfig,
+        analyzeMeal, verifyMeal, refineMeal,
+        getAuthStatus, signInGoogle, signOutGoogle
+      };
+    })();
+    /* === END INTEGRATION ADAPTERS === */
+</script>
+
+<!-- === SECTION: EXERCISE SVG REGISTRY === -->
+<script>
+/* Skeletal rig: every figure is solved from a small pose (hip, torso angle, hand/foot targets)
+   with 2-bone IK, so limb lengths stay constant and contact points stay planted.
+   Public API: ExerciseSVG.mount(container, exerciseId) -> { play, pause, toggle, seek, playing, duration } */
+window.ExerciseSVG = (() => {
+  const NS = 'http://www.w3.org/2000/svg';
+  const COL = { near: '#d1d1d6', far: '#56565a', equip: '#3a3a3c', grid: '#1c1c1e', em: '#10b981', label: '#8e8e93' };
+  const LEN = { thigh: 31, shin: 31, torso: 38, neck: 5, head: 8.5, ua: 22, fa: 21, foot: 15 };
+  const FLOOR = 150, ANK = 146.4, RAD = Math.PI / 180;
+
+  /* ---------- vector + geometry helpers ---------- */
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+  const mul = (a, k) => [a[0] * k, a[1] * k];
+  const len = a => Math.hypot(a[0], a[1]);
+  const unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l]; };
+  const perp = a => [-a[1], a[0]];
+  const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  const up = deg => [Math.sin(deg * RAD), -Math.cos(deg * RAD)];      // 0 = up, clockwise positive
+  const dir = deg => [Math.cos(deg * RAD), -Math.sin(deg * RAD)];     // 0 = +x, 90 = up
+  const f = n => n.toFixed(2);
+
+  function ik(a, c, l1, l2, bend) {
+    const v = sub(c, a), u = unit(v);
+    const d = Math.min(Math.max(len(v), Math.abs(l1 - l2) + 0.01), l1 + l2 - 0.01);
+    const a2 = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+    const h = Math.sqrt(Math.max(l1 * l1 - a2 * a2, 0));
+    return { mid: add(add(a, mul(u, a2)), mul(perp(u), h * bend)), end: add(a, mul(u, d)) };
+  }
+  function capsule(a, b, r1, r2) {
+    const d = unit(sub(b, a)), n = perp(d);
+    const p1 = add(a, mul(n, r1)), p2 = add(b, mul(n, r2)), p3 = sub(b, mul(n, r2)), p4 = sub(a, mul(n, r1));
+    return `M${f(p1[0])} ${f(p1[1])}L${f(p2[0])} ${f(p2[1])}A${r2} ${r2} 0 0 0 ${f(p3[0])} ${f(p3[1])}L${f(p4[0])} ${f(p4[1])}A${r1} ${r1} 0 0 0 ${f(p1[0])} ${f(p1[1])}Z`;
+  }
+  function disc(c, r) {
+    return `M${f(c[0] - r)} ${f(c[1])}A${r} ${r} 0 1 0 ${f(c[0] + r)} ${f(c[1])}A${r} ${r} 0 1 0 ${f(c[0] - r)} ${f(c[1])}Z`;
+  }
+  function ellipse(c, rx, ry, rot) {
+    const d = [Math.cos(rot * RAD) * rx, Math.sin(rot * RAD) * rx];
+    const a = sub(c, d), b = add(c, d);
+    return `M${f(a[0])} ${f(a[1])}A${rx} ${ry} ${f(rot)} 1 0 ${f(b[0])} ${f(b[1])}A${rx} ${ry} ${f(rot)} 1 0 ${f(a[0])} ${f(a[1])}Z`;
+  }
+  const angleOf = v => Math.atan2(v[1], v[0]) / RAD;
+  const legPath = (hip, knee, ank, toe) => capsule(hip, knee, 6.8, 5) + capsule(knee, ank, 4.8, 3.4) + capsule(ank, toe, 3.6, 2.6);
+  const armPath = (sh, elb, hand) => capsule(sh, elb, 4.3, 3.4) + capsule(elb, hand, 3.3, 2.6) + disc(hand, 3.1);
+
+  /* ---------- side-view solver ----------
+     p: hip[x,y], ta (torso angle), ha (head tilt vs torso), nf/ff (near/far ankle), nfa/ffa (foot angle),
+        nh/fh (near/far hand), act (0..1 muscle activation). s = +1 facing right, -1 facing left. */
+  function solveSide(p, s, opt = {}) {
+    const tdir = up(p.ta), hip = p.hip, sh = add(hip, mul(tdir, LEN.torso));
+    const head = add(sh, mul(up(p.ta + p.ha), LEN.neck + LEN.head));
+    const front = mul(perp(tdir), s), back = mul(front, -1);
+    const kb = opt.knee == null ? -s : opt.knee, eb = opt.elbow == null ? s : opt.elbow;
+    const ln = ik(hip, p.nf, LEN.thigh, LEN.shin, kb), lf = ik(hip, p.ff, LEN.thigh, LEN.shin, kb);
+    const an = ik(sh, p.nh, LEN.ua, LEN.fa, eb), af = ik(sh, p.fh, LEN.ua, LEN.fa, eb);
+    const J = {
+      s, tdir, front, back, hip, sh, head,
+      hipN: hip, hipF: hip, shN: sh, shF: sh,
+      kneeN: ln.mid, ankN: ln.end, toeN: add(ln.end, mul(dir(p.nfa), LEN.foot)),
+      kneeF: lf.mid, ankF: lf.end, toeF: add(lf.end, mul(dir(p.ffa), LEN.foot)),
+      elbN: an.mid, handN: an.end, elbF: af.mid, handF: af.end
+    };
+    const chest = add(hip, mul(tdir, LEN.torso - 5));
+    J.torso = capsule(chest, hip, 9.4, 8.5) + disc(sh, 7.6) + capsule(sh, head, 4, 4) + disc(head, LEN.head);
+    J.torsoStroke = 0;
+    return J;
+  }
+  /* muscle regions, attached to the rig so they travel with the body */
+  const M = {
+    glute(J, leg = 'N') {
+      const t = unit(sub(J['knee' + leg], J.hip));
+      const c = add(add(J.hip, mul(J.back, 3.6)), mul(t, 2.2));
+      return ellipse(c, 7.4, 5.8, angleOf(sub(t, J.tdir)));
+    },
+    hams(J, leg = 'N') {
+      const k = J['knee' + leg], t = unit(sub(k, J.hip)), post = mul(perp(t), J.s);
+      const a = add(mix(J.hip, k, 0.3), mul(post, 2.6)), b = add(mix(J.hip, k, 0.86), mul(post, 1.9));
+      return capsule(a, b, 3.1, 2.4);
+    },
+    tva(J, squeeze = 0) {
+      const c = add(add(J.hip, mul(J.tdir, 13)), mul(J.front, 3.6 - squeeze));
+      return ellipse(c, 10, 4 - squeeze * 0.2, angleOf(J.tdir));
+    }
+  };
+
+  /* ---------- svg element helpers ---------- */
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  const hair = (parent, tag, attrs) => el(tag, Object.assign({ fill: 'none', stroke: COL.equip, 'stroke-width': 1.25, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, attrs), parent);
+
+  /* ---------- exercise definitions ---------- */
+  const hipFrom = (sh, ta) => sub(sh, mul(up(ta), LEN.torso));
+  const EX = {};
+
+  /* 1. Hip thrust — side, shoulders pinned to bench edge, feet planted */
+  (() => {
+    const SH = [90, 114.5], foot = [158, ANK];
+    const pose = (ta, ha, act) => ({ hip: hipFrom(SH, ta), ta, ha, nf: foot, ff: [163, ANK], nfa: -4, ffa: -4, nh: [120, 110], fh: [120, 110], act });
+    EX.hip_thrust = {
+      s: 1, zoom: [1.3, 112],
+      poses: { top: pose(-90, 34, 0.9), squeeze: pose(-91.5, 34, 1), bottom: pose(-50, 12, 0.12) },
+      seq: [
+        { to: 'bottom', dur: 1.7, label: 'Lowering', ease: 'inOut' },
+        { to: 'top', dur: 1.0, label: 'Drive through heels', ease: 'out' },
+        { to: 'squeeze', dur: 1.0, label: '1s Squeeze', ease: 'inOut' }
+      ],
+      equip(back, front) {
+        hair(back, 'rect', { x: 46, y: 123, width: 50, height: 7, rx: 2.5 });
+        hair(back, 'path', { d: 'M52 130V150M90 130V150M52 142H90' });
+        return { plate: hair(front, 'circle', { r: 14, fill: '#000' }), hub: hair(front, 'circle', { r: 2.2 }), ring: hair(front, 'circle', { r: 9, 'stroke-width': 0.75 }) };
+      },
+      solve(p) {
+        const J = solveSide(p, 1, { elbow: -1 });
+        J.bar = add(add(J.hip, mul(J.front, 11)), mul(unit(sub(J.kneeN, J.hip)), 4));
+        const a = ik(J.sh, add(J.bar, [-3, 2]), LEN.ua, LEN.fa, -1);
+        J.elbN = J.elbF = a.mid; J.handN = J.handF = a.end;
+        J.muscle = M.glute(J);
+        return J;
+      },
+      update(r, J) { for (const k of ['plate', 'hub', 'ring']) { r[k].setAttribute('cx', f(J.bar[0])); r[k].setAttribute('cy', f(J.bar[1])); } }
+    };
+  })();
+
+  /* 2. Romanian deadlift — side, hips travel back, bar tracks the legs */
+  (() => {
+    const pose = (hip, ta, ha, hand, act) => ({ hip, ta, ha, nf: [152, ANK], ff: [156, ANK], nfa: -4, ffa: -4, nh: hand, fh: hand, act });
+    EX.rdl = {
+      s: 1,
+      poses: {
+        top: pose([150, 85], 2, 0, [158, 90], 0.85), squeeze: pose([151, 84.8], 0, 0, [158, 89], 1),
+        bottom: pose([134, 91], 66, -14, [169, 119], 0.3)
+      },
+      seq: [
+        { to: 'bottom', dur: 2.0, label: 'Hinge · hips back', ease: 'inOut' },
+        { to: 'top', dur: 1.2, label: 'Drive hips forward', ease: 'out' },
+        { to: 'squeeze', dur: 0.8, label: 'Squeeze glutes', ease: 'inOut' }
+      ],
+      equip(back, front) {
+        return { plate: hair(front, 'circle', { r: 11.5 }), ring: hair(front, 'circle', { r: 7, 'stroke-width': 0.75 }), hub: hair(front, 'circle', { r: 2 }) };
+      },
+      solve(p) { const J = solveSide(p, 1); J.muscle = M.glute(J) + M.hams(J); return J; },
+      update(r, J) { for (const k of ['plate', 'ring', 'hub']) { r[k].setAttribute('cx', f(J.handN[0])); r[k].setAttribute('cy', f(J.handN[1])); } }
+    };
+  })();
+
+  /* 3. Seated hip abduction — front view, knees open against pads */
+  EX.abduction = {
+    front: true,
+    poses: { closed: { k: 12, act: 0.12 }, open: { k: 37, act: 0.92 }, hold: { k: 38, act: 1 } },
+    seq: [
+      { to: 'closed', dur: 1.6, label: 'Control back in', ease: 'inOut' },
+      { to: 'open', dur: 1.1, label: 'Drive knees out', ease: 'out' },
+      { to: 'hold', dur: 1.0, label: '1s Pause', ease: 'inOut' }
+    ],
+    equip(back, front) {
+      hair(back, 'rect', { x: 139, y: 40, width: 42, height: 70, rx: 6 });
+      hair(back, 'rect', { x: 130, y: 113, width: 60, height: 8, rx: 3 });
+      hair(back, 'path', { d: 'M160 121V150M138 150H182M128 106V113M192 106V113' });
+      return { padL: hair(front, 'rect', { width: 4.5, height: 20, rx: 2, fill: '#000' }), padR: hair(front, 'rect', { width: 4.5, height: 20, rx: 2, fill: '#000' }), arms: hair(back, 'path', {}) };
+    },
+    solve(p) {
+      const k = p.k, cx = 160;
+      const J = {
+        head: [cx, 51], shN: [cx - 13, 69], shF: [cx + 13, 69], hipN: [cx - 7, 108], hipF: [cx + 7, 108],
+        kneeN: [cx - k, 117], kneeF: [cx + k, 117], ankN: [cx - k * 0.92 - 1, 144.5], ankF: [cx + k * 0.92 + 1, 144.5],
+        elbN: [cx - 25, 89], elbF: [cx + 25, 89], handN: [cx - 28, 108], handF: [cx + 28, 108]
+      };
+      J.toeN = add(J.ankN, [-1, 4.4]); J.toeF = add(J.ankF, [1, 4.4]);
+      J.muscle = ellipse([cx - 11, 103.5], 4.2, 7, 72) + ellipse([cx + 11, 103.5], 4.2, 7, 108);
+      frontTorso(J);
+      J.legN = capsule(J.hipN, J.kneeN, 6.6, 7.4) + capsule(J.kneeN, J.ankN, 5, 3.6) + capsule(J.ankN, J.toeN, 3.6, 3.2);
+      J.legF = capsule(J.hipF, J.kneeF, 6.6, 7.4) + capsule(J.kneeF, J.ankF, 5, 3.6) + capsule(J.ankF, J.toeF, 3.6, 3.2);
+      return J;
+    },
+    update(r, J) {
+      r.padL.setAttribute('x', f(J.kneeN[0] - 13.5)); r.padL.setAttribute('y', f(J.kneeN[1] - 11));
+      r.padR.setAttribute('x', f(J.kneeF[0] + 9)); r.padR.setAttribute('y', f(J.kneeF[1] - 11));
+      r.arms.setAttribute('d', `M160 126L${f(J.kneeN[0] - 11.2)} ${f(J.kneeN[1] + 9)}M160 126L${f(J.kneeF[0] + 11.2)} ${f(J.kneeF[1] + 9)}`);
+    }
+  };
+
+  /* 4. Bulgarian split squat — side, rear foot on bench */
+  (() => {
+    const pose = (hip, ta, act) => {
+      const sh = add(hip, mul(up(ta), LEN.torso)), hand = add(sh, [1.5, 42]);
+      return { hip, ta, ha: -ta * 0.5, nf: [174, ANK], nfa: -4, ff: [99, 115.5], ffa: 200, nh: hand, fh: hand, act };
+    };
+    EX.split_squat = {
+      s: 1,
+      poses: { top: pose([151, 88], 9, 0.8), tall: pose([151.5, 87.4], 8, 1), bottom: pose([143, 119.5], 21, 0.35) },
+      seq: [
+        { to: 'bottom', dur: 1.8, label: 'Lowering', ease: 'inOut' },
+        { to: 'top', dur: 1.1, label: 'Drive through front heel', ease: 'out' },
+        { to: 'tall', dur: 0.7, label: 'Stand tall', ease: 'inOut' }
+      ],
+      equip(back, front) {
+        hair(back, 'rect', { x: 62, y: 122, width: 46, height: 7, rx: 2.5 });
+        hair(back, 'path', { d: 'M68 129V150M102 129V150M68 142H102' });
+        return { db: hair(front, 'path', { fill: '#000' }) };
+      },
+      solve(p) { const J = solveSide(p, 1); J.muscle = M.glute(J); return J; },
+      update(r, J) {
+        const [x, y] = J.handN;
+        r.db.setAttribute('d', `M${f(x - 5)} ${f(y)}H${f(x + 5)}M${f(x - 9.5)} ${f(y - 4.2)}h4.5v8.4h-4.5zM${f(x + 5)} ${f(y - 4.2)}h4.5v8.4h-4.5z`);
+      }
+    };
+  })();
+
+  /* 5. Dead bug — supine, opposite arm + leg reach long */
+  (() => {
+    const HIP = [170, 137.5], SH = [132, 137.5];
+    const table = [201, 106.5], upHand = [SH[0], 95];
+    const pose = (nf, nfa, ff, ffa, nh, fh, act) => ({ hip: HIP, ta: -90, ha: 0, nf, nfa, ff, ffa, nh, fh, act });
+    EX.dead_bug = {
+      s: 1, zoom: [1.3, 160],
+      poses: {
+        table: pose(table, 82, [203, 108], 82, upHand, [SH[0] + 2, 96], 0.4),
+        extA: pose([229, 130], 62, [203, 108], 82, upHand, [90.5, 129], 1),
+        extB: pose(table, 82, [230, 131], 62, [90, 128.5], [SH[0] + 2, 96], 1)
+      },
+      seq: [
+        { to: 'extA', dur: 2.0, label: 'Exhale · reach long', ease: 'inOut' },
+        { to: 'table', dur: 1.5, label: 'Return · back stays flat', ease: 'inOut' },
+        { to: 'extB', dur: 2.0, label: 'Exhale · switch sides', ease: 'inOut' },
+        { to: 'table', dur: 1.5, label: 'Return · back stays flat', ease: 'inOut' }
+      ],
+      equip(back) { hair(back, 'rect', { x: 78, y: 146, width: 172, height: 4, rx: 2 }); return {}; },
+      solve(p) { const J = solveSide(p, 1); J.muscle = M.tva(J); J.muscleOnTorso = true; return J; }
+    };
+  })();
+
+  /* 6. High-foot leg press — reclined on a 45° sled */
+  (() => {
+    const HIP = [118, 128], R = [Math.SQRT1_2, -Math.SQRT1_2], PL = [-Math.SQRT1_2, -Math.SQRT1_2];
+    const pose = (d, act) => ({ hip: HIP, ta: -50, ha: 16, nf: add(HIP, mul(R, d)), ff: add(add(HIP, mul(R, d)), mul(PL, 3)), nfa: 135, ffa: 135, nh: [121, 138], fh: [121, 138], act });
+    EX.leg_press = {
+      s: 1,
+      poses: { top: pose(57, 0.85), lock: pose(58.5, 1), bottom: pose(30, 0.3) },
+      seq: [
+        { to: 'bottom', dur: 1.9, label: 'Lower deep · tailbone down', ease: 'inOut' },
+        { to: 'top', dur: 1.1, label: 'Press through heels', ease: 'out' },
+        { to: 'lock', dur: 0.8, label: 'Soft lockout', ease: 'inOut' }
+      ],
+      equip(back, front) {
+        const t = up(-50), bk = mul(perp(t), -1);
+        const a = add(add(HIP, mul(bk, 12)), mul(t, -5)), b = add(add(HIP, mul(bk, 12)), mul(t, 60));
+        hair(back, 'path', { d: `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`, 'stroke-width': 5 });
+        hair(back, 'path', { d: `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}`, 'stroke-width': 2.6, stroke: '#000' });
+        const r0 = add(HIP, [9, 15]), r1 = add(r0, mul(R, 128));
+        hair(back, 'path', { d: `M${f(r0[0])} ${f(r0[1])}L${f(r1[0])} ${f(r1[1])}V150M${f(a[0])} ${f(a[1])}L${f(r0[0])} ${f(r0[1])}M${f(a[0] + 3)} ${f(a[1])}V150` });
+        return { sled: hair(front, 'path', {}), plate: hair(back, 'circle', { r: 12 }), ring: hair(back, 'circle', { r: 7, 'stroke-width': 0.75 }) };
+      },
+      solve(p) { const J = solveSide(p, 1); J.muscle = M.glute(J) + M.hams(J); return J; },
+      update(r, J) {
+        const c = add(add(J.ankN, mul(R, 5.2)), mul(PL, 4)), a = add(c, mul(PL, 19)), b = add(c, mul(PL, -17));
+        const w = add(c, mul(R, 17));
+        r.sled.setAttribute('d', `M${f(a[0])} ${f(a[1])}L${f(b[0])} ${f(b[1])}M${f(c[0])} ${f(c[1])}L${f(w[0] - 3.4)} ${f(w[1] + 3.4)}`);
+        r.sled.setAttribute('stroke-width', 2.2);
+        for (const k of ['plate', 'ring']) { r[k].setAttribute('cx', f(w[0])); r[k].setAttribute('cy', f(w[1])); }
+      }
+    };
+  })();
+
+  /* 7. Curtsy lunge — front view, rear leg crosses behind */
+  (() => {
+    const P = (o) => o;
+    const stand = P({ head: [160, 30.5], shN: [147, 48], shF: [173, 48], hipN: [153, 86], hipF: [167, 86], kneeN: [152, 116.5], kneeF: [168, 116.5], ankN: [151, 145], ankF: [169, 145], toeN: [150, 149], toeF: [170, 149], elbN: [139, 67], elbF: [181, 67], handN: [156, 62], handF: [164, 62], act: 0.2 });
+    const step = P({ head: [157, 36], shN: [144, 53.5], shF: [170, 53.5], hipN: [150.5, 91], hipF: [164.5, 91], kneeN: [150.5, 119], kneeF: [156, 121], ankN: [151, 145], ankF: [138, 141], toeN: [150, 149], toeF: [135, 145], elbN: [136, 72.5], elbF: [178, 72.5], handN: [153, 67.5], handF: [161, 67.5], act: 0.5 });
+    const down = P({ head: [155, 53], shN: [142, 70.5], shF: [168, 70.5], hipN: [149, 107], hipF: [163, 107], kneeN: [148.5, 128], kneeF: [144, 134], ankN: [151, 145], ankF: [122, 141.5], toeN: [150, 149], toeF: [118, 145.5], elbN: [134, 89.5], elbF: [176, 89.5], handN: [151, 84.5], handF: [159, 84.5], act: 1 });
+    EX.curtsy = {
+      front: true, farLeg: 'F',
+      poses: { stand, step, down, drive: Object.assign({}, step, { act: 0.85 }) },
+      seq: [
+        { to: 'step', dur: 0.9, label: 'Step back and across', ease: 'inOut' },
+        { to: 'down', dur: 1.2, label: 'Drop hips straight down', ease: 'inOut' },
+        { to: 'down', dur: 0.4, label: 'Drop hips straight down', ease: 'inOut' },
+        { to: 'drive', dur: 0.8, label: 'Drive up through front heel', ease: 'in' },
+        { to: 'stand', dur: 0.8, label: 'Drive up through front heel', ease: 'out' }
+      ],
+      equip() { return {}; },
+      solve(p) {
+        const J = Object.assign({}, p);
+        J.muscle = ellipse(add(J.hipN, [-4.6, -1]), 4.2, 7, 78);
+        frontTorso(J);
+        return J;
+      }
+    };
+  })();
+
+  /* 8. Cable glute kickback — side, facing the column */
+  (() => {
+    const HIP = [160, 88.4], SHh = add(HIP, mul(up(-45), LEN.torso));
+    const pose = (nf, nfa, act) => ({ hip: HIP, ta: -45, ha: 22, nf, nfa, ff: [153, ANK], ffa: 184, nh: [94, 71], fh: [94, 71], act });
+    EX.kickback = {
+      s: -1,
+      poses: { start: pose([147, 140.5], 192, 0.15), back: pose([204, 125], 248, 0.9), squeeze: pose([206.5, 123], 250, 1) },
+      seq: [
+        { to: 'start', dur: 1.5, label: 'Return with control', ease: 'inOut' },
+        { to: 'back', dur: 1.0, label: 'Kick back from the glute', ease: 'out' },
+        { to: 'squeeze', dur: 1.0, label: '1s Squeeze', ease: 'inOut' }
+      ],
+      equip(back, front) {
+        hair(back, 'rect', { x: 66, y: 26, width: 9, height: 124, rx: 2 });
+        hair(back, 'path', { d: 'M54 150H104M75 71H96M66 96H75M66 104H75M66 112H75M66 120H75' });
+        hair(back, 'circle', { cx: 82, cy: 143, r: 4 });
+        return { cable: hair(back, 'path', {}), cuff: el('path', { fill: 'none', stroke: '#000', 'stroke-width': 2.4, 'stroke-linecap': 'butt' }, front) };
+      },
+      solve(p) { const J = solveSide(p, -1); J.muscle = M.glute(J); return J; },
+      update(r, J) {
+        const t = unit(sub(J.ankN, J.kneeN)), n = perp(t), c = add(J.ankN, mul(t, -4));
+        r.cable.setAttribute('d', `M82 139L${f(c[0])} ${f(c[1])}`);
+        r.cuff.setAttribute('d', `M${f(c[0] + n[0] * 4.2)} ${f(c[1] + n[1] * 4.2)}L${f(c[0] - n[0] * 4.2)} ${f(c[1] - n[1] * 4.2)}`);
+      }
+    };
+  })();
+
+  /* 9. Banded lateral walk — front view, quarter squat, two steps each way */
+  (() => {
+    const S = (cx, lx, rx, act) => ({ cx, lx, rx, ll: 0, lr: 0, act });
+    const P = { s0: S(142, 128, 156, 0.4), s1: S(149, 128, 174, 1), s2: S(160, 146, 174, 0.4), s3: S(167, 146, 192, 1), s4: S(178, 164, 192, 0.4), s5: S(171, 146, 192, 1), s6: S(160, 146, 174, 0.4), s7: S(153, 128, 174, 1) };
+    const out = 'Step out · push the band apart', inn = 'Trail foot in · keep tension';
+    EX.lat_walk = {
+      front: true,
+      poses: P,
+      seq: [
+        { to: 's1', dur: 0.8, label: out, ease: 'inOut', arc: { key: 'lr', h: 3.5 } },
+        { to: 's2', dur: 0.8, label: inn, ease: 'inOut', arc: { key: 'll', h: 3 } },
+        { to: 's3', dur: 0.8, label: out, ease: 'inOut', arc: { key: 'lr', h: 3.5 } },
+        { to: 's4', dur: 0.8, label: inn, ease: 'inOut', arc: { key: 'll', h: 3 } },
+        { to: 's5', dur: 0.8, label: out, ease: 'inOut', arc: { key: 'll', h: 3.5 } },
+        { to: 's6', dur: 0.8, label: inn, ease: 'inOut', arc: { key: 'lr', h: 3 } },
+        { to: 's7', dur: 0.8, label: out, ease: 'inOut', arc: { key: 'll', h: 3.5 } },
+        { to: 's0', dur: 0.8, label: inn, ease: 'inOut', arc: { key: 'lr', h: 3 } }
+      ],
+      equip(back, front) { return { band: el('path', { fill: 'none', stroke: COL.equip, 'stroke-width': 3.4, 'stroke-linecap': 'round' }, front) }; },
+      solve(p) {
+        const cx = p.cx, hy = 95;
+        const J = {
+          head: [cx, 44.5], shN: [cx - 13, 62], shF: [cx + 13, 62], hipN: [cx - 7, hy], hipF: [cx + 7, hy],
+          ankN: [p.lx, 145 - p.ll], ankF: [p.rx, 145 - p.lr],
+          elbN: [cx - 21, 81], elbF: [cx + 21, 81], handN: [cx - 4, 75.5], handF: [cx + 4, 75.5]
+        };
+        J.kneeN = [mix(J.hipN, J.ankN, 0.64)[0] - 3.5, 120.5 - p.ll * 0.6];
+        J.kneeF = [mix(J.hipF, J.ankF, 0.64)[0] + 3.5, 120.5 - p.lr * 0.6];
+        J.toeN = add(J.ankN, [-1.5, 4]); J.toeF = add(J.ankF, [1.5, 4]);
+        J.muscle = ellipse(add(J.hipN, [-4.4, -1.5]), 4.2, 7, 76) + ellipse(add(J.hipF, [4.4, -1.5]), 4.2, 7, 104);
+        frontTorso(J);
+        return J;
+      },
+      update(r, J) {
+        const a = mix(J.hipN, J.kneeN, 0.8), b = mix(J.hipF, J.kneeF, 0.8);
+        r.band.setAttribute('d', `M${f(a[0] - 6.6)} ${f(a[1])}L${f(b[0] + 6.6)} ${f(b[1])}`);
+      }
+    };
+  })();
+
+  /* 10. Stomach vacuum — supine hook-lying, abdominal wall hollows */
+  (() => {
+    const HIP = [172, 137.5], SH = [134, 137.5];
+    const pose = (b, rib, air, act) => ({ hip: HIP, ta: -90, ha: 0, nf: [203, ANK], nfa: -4, ff: [209, ANK], ffa: -4, nh: [175.5, 141], fh: [175.5, 141], b, rib, air, act });
+    EX.vacuums = {
+      s: 1, zoom: [1.45, 160],
+      poses: { rest: pose(-2.4, 0, 0, 0.1), exhaled: pose(0.6, -0.4, 1, 0.3), drawn: pose(6, 1.6, 0, 0.92), hold: pose(6.4, 1.8, 0, 1) },
+      seq: [
+        { to: 'exhaled', dur: 2.0, label: 'Full Exhale', ease: 'inOut' },
+        { to: 'drawn', dur: 1.3, label: 'Draw Navel In', ease: 'out' },
+        { to: 'hold', dur: 3.0, label: 'Hold', ease: 'inOut' },
+        { to: 'rest', dur: 1.7, label: 'Release · breathe', ease: 'inOut' }
+      ],
+      equip(back) {
+        hair(back, 'rect', { x: 84, y: 146, width: 150, height: 4, rx: 2 });
+        return { air: hair(back, 'path', { d: 'M112 121l-3 -7M118 119.5l-1 -7.5M124 120.5l1.5 -7', 'stroke-width': 1 }) };
+      },
+      solve(p) {
+        const J = solveSide(p, 1, { elbow: -1 });
+        const top = 129, y = v => f(top + v);
+        J.torso = `M${SH[0]} ${y(-0.4 - p.rib)}C${SH[0] + 8} ${y(-1.2 - p.rib)} ${SH[0] + 13} ${y(-1 - p.rib)} ${SH[0] + 18} ${y(0.2 - p.rib * 0.6)}Q${SH[0] + 27} ${y(p.b * 2)} ${HIP[0]} ${y(0)}A8.5 8.5 0 0 1 ${HIP[0]} 146L${SH[0]} 146A8.5 8.5 0 0 1 ${SH[0]} ${y(-0.4 - p.rib)}Z`
+          + capsule(SH, J.head, 4, 4) + disc(J.head, LEN.head);
+        J.muscle = ellipse([160.5, 133.4 + p.b * 0.62], 10.5, 3.6 - p.b * 0.12, 0);
+        J.muscleOnTorso = true;
+        return J;
+      },
+      update(r, J, p) { r.air.setAttribute('opacity', f(p.air)); }
+    };
+  })();
+
+  function frontTorso(J) {
+    const q = [J.shN, J.shF, J.hipF, J.hipN].map(v => f(v[0]) + ' ' + f(v[1]));
+    const neck = mix(J.shN, J.shF, 0.5);
+    J.torso = `M${q[0]}L${q[1]}L${q[2]}L${q[3]}Z`;
+    J.torsoStroke = 9.5;
+    J.headPath = capsule(neck, J.head, 4, 4) + disc(J.head, LEN.head);
+  }
+
+  /* ---------- timeline ---------- */
+  const EASE = {
+    inOut: k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2,
+    out: k => 1 - Math.pow(1 - k, 3),
+    in: k => k * k
+  };
+  function lerpPose(a, b, k) {
+    const o = {};
+    for (const key in a) {
+      const x = a[key], y = b[key];
+      o[key] = Array.isArray(x) ? [x[0] + (y[0] - x[0]) * k, x[1] + (y[1] - x[1]) * k] : x + (y - x) * k;
+    }
+    return o;
+  }
+
+  /* ---------- mount ---------- */
+  const live = new Set();
+  let raf = 0, last = 0;
+  function tick(now) {
+    const dt = Math.min((now - last) / 1000, 0.05); last = now;
+    live.forEach(c => { c.t = (c.t + dt) % c.duration; c.render(); });
+    raf = live.size ? requestAnimationFrame(tick) : 0;
+  }
+  function wake() { if (!raf && live.size) { last = performance.now(); raf = requestAnimationFrame(tick); } }
+
+  function mount(container, id) {
+    const def = EX[id];
+    if (!def) return null;
+    const svg = el('svg', { viewBox: '0 0 320 170', role: 'img', 'aria-label': id.replace('_', ' ') + ' form demonstration' });
+    el('rect', { width: 320, height: 170, fill: '#000' }, svg);
+    let g = '';
+    for (let x = 20; x < 320; x += 20) g += `M${x} 30V${FLOOR}`;
+    for (let y = 30; y < FLOOR; y += 20) g += `M0 ${y}H320`;
+    el('path', { d: g, stroke: COL.grid, 'stroke-width': 0.5, opacity: 0.55, fill: 'none' }, svg);
+    el('path', { d: `M0 ${FLOOR}H320`, stroke: COL.grid, 'stroke-width': 1.25 }, svg);
+
+    const root = el('g', def.zoom ? { transform: `translate(${def.zoom[1]} ${FLOOR}) scale(${def.zoom[0]}) translate(${-def.zoom[1]} ${-FLOOR})` } : {}, svg);
+    const gBack = el('g', {}, root);
+    const layer = (fill, stroked) => {
+      const grp = el('g', {}, root);
+      return { o: el('path', { fill: '#000', stroke: '#000', 'stroke-width': 2.6, 'stroke-linejoin': 'round' }, grp), p: el('path', { fill, stroke: stroked ? fill : 'none', 'stroke-linejoin': 'round' }, grp) };
+    };
+    const farArm = layer(COL.far), farLeg = layer(COL.far);
+    const torso = layer(COL.near, true), head = layer(COL.near);
+    const musA = el('path', { fill: COL.em }, root);
+    const legA = layer(def.farLeg ? COL.far : COL.near), legB = layer(COL.near);
+    const musB = el('path', { fill: COL.em }, root);
+    const armA = layer(COL.near), armB = layer(COL.near);
+    const gFront = el('g', {}, root);
+    const refs = def.equip(gBack, gFront) || {};
+    const dot = el('circle', { cx: 13, cy: 14.2, r: 2.2, fill: COL.em }, svg);
+    const label = el('text', { x: 20, y: 17, fill: COL.label, 'font-size': 7.6, 'font-weight': 600, 'letter-spacing': 0.9, 'font-family': '-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,system-ui,sans-serif' }, svg);
+    const prog = el('path', { stroke: '#48484a', 'stroke-width': 1, fill: 'none' }, svg);
+    container.appendChild(svg);
+
+    const duration = def.seq.reduce((a, s) => a + s.dur, 0);
+    const set = (L, d, stroke) => { L.o.setAttribute('d', d); L.p.setAttribute('d', d); if (stroke != null) { L.p.setAttribute('stroke-width', stroke); L.o.setAttribute('stroke-width', stroke + 2.6); } };
+    let lastLabel = '';
+
+    const c = {
+      t: 0, duration, playing: false, el: svg,
+      poseAt(t) {
+        let acc = 0, prev = def.seq[def.seq.length - 1].to;
+        for (const seg of def.seq) {
+          if (t < acc + seg.dur) {
+            const k = (t - acc) / seg.dur, p = lerpPose(def.poses[prev], def.poses[seg.to], EASE[seg.ease || 'inOut'](k));
+            if (seg.arc) p[seg.arc.key] += seg.arc.h * Math.sin(Math.PI * k);
+            return { p, label: seg.label };
+          }
+          acc += seg.dur; prev = seg.to;
+        }
+        return { p: def.poses[prev], label: '' };
+      },
+      render() {
+        const { p, label: text } = c.poseAt(c.t), J = def.solve(p);
+        if (def.front) {
+          set(farArm, ''); set(farLeg, '');
+          set(torso, J.torso, J.torsoStroke); set(head, J.headPath);
+          const lF = J.legF || legPath(J.hipF, J.kneeF, J.ankF, J.toeF), lN = J.legN || legPath(J.hipN, J.kneeN, J.ankN, J.toeN);
+          set(legA, lF); set(legB, lN);
+          set(armA, armPath(J.shF, J.elbF, J.handF)); set(armB, armPath(J.shN, J.elbN, J.handN));
+          musA.setAttribute('d', ''); musB.setAttribute('d', J.muscle);
+        } else {
+          set(farArm, armPath(J.sh, J.elbF, J.handF)); set(farLeg, legPath(J.hip, J.kneeF, J.ankF, J.toeF));
+          set(torso, J.torso, 0); set(head, '');
+          set(legA, ''); set(legB, legPath(J.hip, J.kneeN, J.ankN, J.toeN));
+          set(armA, ''); set(armB, armPath(J.sh, J.elbN, J.handN));
+          musA.setAttribute('d', J.muscleOnTorso ? J.muscle : ''); musB.setAttribute('d', J.muscleOnTorso ? '' : J.muscle);
+        }
+        const o = f(0.14 + 0.86 * p.act);
+        musA.setAttribute('opacity', o); musB.setAttribute('opacity', o); dot.setAttribute('opacity', f(0.25 + 0.75 * p.act));
+        if (def.update) def.update(refs, J, p);
+        if (text !== lastLabel) { label.textContent = text.toUpperCase(); lastLabel = text; }
+        prog.setAttribute('d', `M0 169.5H${f(320 * c.t / duration)}`);
+      },
+      play() { c.playing = true; live.add(c); wake(); },
+      pause() { c.playing = false; live.delete(c); },
+      toggle() { c.playing ? c.pause() : c.play(); return c.playing; },
+      seek(t) { c.t = ((t % duration) + duration) % duration; c.render(); },
+      destroy() { c.pause(); svg.remove(); }
+    };
+    c.render();
+    return c;
+  }
+
+  return { mount, ids: Object.keys(EX), pauseAll() { live.forEach(c => c.pause()); } };
+})();
+</script>
+
+<!-- === SECTION: MOTION & AUDIO ENGINE === -->
+<script>
+/* Motion: small, interruptible primitives. Every call starts from the element's current visual state. */
+window.Motion = (() => {
+  const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EXPO = 'cubic-bezier(0.16, 1, 0.3, 1)';
+
+  /* rolling number: exponential ease-out from whatever is currently displayed */
+  function roll(node, to, opt = {}) {
+    const fmt = opt.fmt || (v => Math.round(v).toLocaleString('en-US'));
+    const from = node._v == null ? to : node._v;
+    cancelAnimationFrame(node._raf);
+    if (from === to || reduce() || opt.instant) { node._v = to; node.textContent = fmt(to); return; }
+    const dur = opt.dur || 650, t0 = performance.now();
+    const step = now => {
+      const k = Math.min((now - t0) / dur, 1), e = k === 1 ? 1 : 1 - Math.pow(2, -10 * k);
+      node._v = from + (to - from) * e;
+      node.textContent = fmt(node._v);
+      if (k < 1) node._raf = requestAnimationFrame(step); else node._v = to;
+    };
+    node._raf = requestAnimationFrame(step);
+  }
+
+  /* measured underline for tab bars and segmented controls */
+  function indicator(ind, target) {
+    if (!ind || !target) return;
+    const inset = target.classList.contains('tab-btn') ? Math.max((target.offsetWidth - target.scrollWidth) / 2, 0) + (target.offsetWidth - textWidth(target)) / 2 : 0;
+    const x = target.offsetLeft + inset, w = target.offsetWidth - inset * 2;
+    ind.style.transform = `translateX(${x}px) scaleX(${Math.max(w, 1)})`;
+  }
+  function textWidth(node) {
+    const r = document.createRange(); r.selectNodeContents(node);
+    return r.getBoundingClientRect().width;
+  }
+
+  /* directional content slide: ±14px → 0 */
+  function slideIn(node, dirSign) {
+    if (node._anim) node._anim.cancel();
+    if (reduce()) return;
+    node._anim = node.animate(
+      [{ transform: `translateX(${14 * dirSign}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 380, easing: EXPO });
+  }
+
+  /* row entrance: height opens from 0, so neighbours are pushed, not popped */
+  function enter(node) {
+    if (!node || reduce()) return;
+    const h = node.offsetHeight;
+    node.animate(
+      [{ height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }, { height: h + 'px', opacity: 1 }],
+      { duration: 460, easing: EXPO });
+  }
+  function leave(node, done) {
+    if (!node || reduce()) return done();
+    const a = node.animate(
+      [{ height: node.offsetHeight + 'px', opacity: 1 }, { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 }],
+      { duration: 300, easing: EXPO, fill: 'forwards' });
+    a.onfinish = done;
+  }
+
+  function pulse(node) { node.classList.remove('pulse'); void node.offsetWidth; node.classList.add('pulse'); }
+  function once(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
+
+  function drawPath(path, dur = 1100) {
+    const L = path.getTotalLength();
+    path.style.strokeDasharray = L; path.style.strokeDashoffset = L;
+    if (reduce()) { path.style.strokeDashoffset = 0; return; }
+    path.animate([{ strokeDashoffset: L }, { strokeDashoffset: 0 }], { duration: dur, easing: EXPO, fill: 'forwards' });
+  }
+
+  /* sheets: rise from the bottom while #app recedes; drag the grabber to dismiss */
+  let openSheet = null;
+  const Sheet = {
+    open(id) {
+      const s = document.getElementById(id);
+      if (openSheet && openSheet !== s) openSheet.classList.remove('open');
+      openSheet = s; s.style.transform = ''; s.classList.remove('closing');
+      s.classList.add('open'); document.body.classList.add('sheet-open');
+    },
+    close() {
+      if (!openSheet) return;
+      const s = openSheet; openSheet = null;
+      s.style.transform = ''; s.classList.add('closing'); s.classList.remove('open');
+      document.body.classList.remove('sheet-open');
+      setTimeout(() => s.classList.remove('closing'), 520);
+      if (document.activeElement && s.contains(document.activeElement)) document.activeElement.blur();
+    },
+    get current() { return openSheet; }
+  };
+  function bindSheets() {
+    document.getElementById('scrim').addEventListener('click', Sheet.close);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') Sheet.close(); });
+    document.querySelectorAll('.sheet').forEach(s => {
+      s.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', Sheet.close));
+      const grab = s.querySelector('.grab');
+      let y0 = 0, dy = 0, t0 = 0, on = false;
+      grab.addEventListener('pointerdown', e => { on = true; y0 = e.clientY; dy = 0; t0 = e.timeStamp; s.classList.add('drag'); grab.setPointerCapture(e.pointerId); });
+      grab.addEventListener('pointermove', e => { if (!on) return; dy = Math.max(e.clientY - y0, 0); s.style.transform = `translateY(${dy}px)`; });
+      const end = e => {
+        if (!on) return; on = false; s.classList.remove('drag');
+        const v = dy / Math.max(e.timeStamp - t0, 1);
+        if (dy > 90 || v > 0.6) Sheet.close(); else s.style.transform = '';
+      };
+      grab.addEventListener('pointerup', end); grab.addEventListener('pointercancel', end);
+    });
+  }
+
+  return { roll, indicator, slideIn, enter, leave, pulse, once, drawPath, Sheet, bindSheets };
+})();
+
+/* Sound: synthesized sine/triangle envelopes only. Honors profile.soundEnabled via Sound.enabled. */
+window.Sound = (() => {
+  let ctx = null;
+  const api = { enabled: true };
+  function tone(freq, at, dur, type, peak) {
+    if (!api.enabled) return;
+    try {
+      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+    } catch (e) { /* audio is optional */ }
+  }
+  api.tick = () => tone(1320, 0, 0.045, 'triangle', 0.045);
+  api.untick = () => tone(660, 0, 0.05, 'triangle', 0.03);
+  api.tap = () => tone(880, 0, 0.03, 'sine', 0.02);
+  api.confirm = () => { tone(659.25, 0, 0.12, 'sine', 0.05); tone(987.77, 0.08, 0.2, 'sine', 0.045); };
+  api.win = () => { tone(523.25, 0, 0.16, 'sine', 0.05); tone(659.25, 0.09, 0.18, 'sine', 0.05); tone(783.99, 0.18, 0.34, 'sine', 0.05); };
+  return api;
+})();
+</script>
+
+<!-- === SECTION: APP CONTROLLER === -->
+<script>
+window.App = (() => {
+  const A = window.PulsePaceAdapters, W = window.WORKOUTS, PLAN = window.HALF_PLAN_17W;
+  const RACE = new Date(2027, 4, 2);
+  const TABS = ['today', 'food', 'lift', 'run', 'progress'];
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const CHECK = '<svg viewBox="0 0 18 18"><path d="M4 9.500l3.200 3.200L14 5.800"/></svg>';
+  const X = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 2l8 8M10 2l-8 8"/></svg>';
+  const PLUS = '<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M7 2v10M2 7h10"/></svg>';
+  const CHEV = '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.500l3 3 3-3"/></svg>';
+  const PAUSE = '<svg viewBox="0 0 10 10"><rect x="1.500" y="1" width="2.500" height="8" rx=".5"/><rect x="6" y="1" width="2.500" height="8" rx=".5"/></svg>';
+  const PLAY = '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z"/></svg>';
+
+  let S = null;                                   // persisted state (exact PULSE_PACE_SCHEMA shape)
+  const ui = { tab: 'today', workout: 'A', sets: {}, inputs: {}, pendingRun: null, demos: {}, openEx: null, proteinHit: false, newId: null, review: null, photo: null, photoCache: {}, verifying: new Set(), activeMeal: null, revInitial: null, revChat: [] };
+
+  /* ---------- utils ---------- */
+  const pad = n => String(n).padStart(2, '0');
+  const dateKey = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const todayKey = () => dateKey(new Date());
+  const parseKey = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+  const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : 0; };
+  const fmt = n => Math.round(n).toLocaleString('en-US');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const clock = ts => new Date(ts).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase();
+  const short = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const paceFmt = sec => (!isFinite(sec) || sec <= 0) ? '--:--' : `${Math.floor(Math.round(sec) / 60)}:${pad(Math.round(sec) % 60)}`;
+  const getDay = k => S.days[k] || { meals: [], exercises: [] };
+  const ensureDay = k => S.days[k] || (S.days[k] = { meals: [], exercises: [] });
+  function toast(msg) {
+    const el = $('#toast'); if (!el) return;
+    el.textContent = msg; el.classList.add('on');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2100);
+  }
+  function compressPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onerror = reject;
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = () => resolve({ dataUrl: fr.result, base64: String(fr.result).split(',')[1], mime: file.type || 'image/jpeg' });
+        img.onload = () => {
+          const maxW = 1024, scale = Math.min(1, maxW / Math.max(img.width, img.height, 1));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          const dataUrl = c.toDataURL('image/jpeg', 0.8);
+          resolve({ dataUrl, base64: dataUrl.split(',')[1], mime: 'image/jpeg' });
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  let saveTimer = 0;
+  function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => A.saveState(S), 120); }
+
+  function totals(k = todayKey()) {
+    const d = getDay(k), sum = (arr, key) => arr.reduce((a, m) => a + (Number(m[key]) || 0), 0);
+    return { eaten: sum(d.meals, 'calories'), protein: sum(d.meals, 'protein'), carbs: sum(d.meals, 'carbs'), fat: sum(d.meals, 'fat'), burned: sum(d.exercises, 'calories') };
+  }
+
+  /* ---------- navigation ---------- */
+  function go(tab, instant) {
+    if (!TABS.includes(tab)) return;
+    const from = TABS.indexOf(ui.tab), to = TABS.indexOf(tab);
+    $$('.tab-btn').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
+    Motion.indicator($('#tabInd'), $(`.tab-btn[data-tab="${tab}"]`));
+    if (tab === ui.tab && !instant) return;
+    $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + tab));
+    ui.tab = tab;
+    if (!instant) Motion.slideIn($('#view-' + tab), to > from ? 1 : -1);
+    if (tab !== 'lift') ExerciseSVG.pauseAll(); else if (ui.openEx && ui.demos[ui.openEx] && !ui.demos[ui.openEx].userPaused) ui.demos[ui.openEx].play();
+    render(tab, true);
+    requestAnimationFrame(syncSegs);
+  }
+  function syncSegs() {
+    $$('.seg').forEach(seg => Motion.indicator($('.seg-ind', seg), $('button.on', seg)));
+    Motion.indicator($('#tabInd'), $('.tab-btn.active'));
+  }
+  function setSeg(seg, btn) { $$('button', seg).forEach(b => b.classList.toggle('on', b === btn)); Motion.indicator($('.seg-ind', seg), btn); }
+
+  function render(tab = ui.tab, entering) {
+    ({ today: renderToday, food: renderFood, lift: renderLift, run: renderRun, progress: renderProgress })[tab](entering);
+  }
+
+  /* ---------- TODAY ---------- */
+  function renderToday(entering) {
+    const p = S.profile, t = totals();
+    const budget = p.baselineKcal + (p.netMode ? t.burned : 0), remaining = budget - t.eaten;
+    $('#remainingLabel').textContent = remaining < 0 ? 'Over budget' : 'Remaining';
+    Motion.roll($('#remainingVal'), Math.abs(remaining), { dur: 800 });
+    $('#breakdownLine').textContent = p.netMode
+      ? `${fmt(p.baselineKcal)} base + ${fmt(t.burned)} burned − ${fmt(t.eaten)} eaten`
+      : `${fmt(p.baselineKcal)} base − ${fmt(t.eaten)} eaten${t.burned ? ` · ${fmt(t.burned)} burned not counted` : ''}`;
+    $('#budgetBar i').style.transform = `scaleX(${Math.min(t.eaten / Math.max(budget, 1), 1)})`;
+    setSeg($('#modeToggle'), $(`#modeToggle [data-mode="${p.netMode ? 'net' : 'fixed'}"]`));
+    Motion.roll($('#proteinVal'), t.protein);
+    Motion.roll($('#carbsVal'), t.carbs); Motion.roll($('#fatVal'), t.fat);
+    $('#proteinTarget').textContent = p.proteinTarget;
+    $('#proteinBar i').style.transform = `scaleX(${Math.min(t.protein / Math.max(p.proteinTarget, 1), 1)})`;
+    const hit = t.protein >= p.proteinTarget && p.proteinTarget > 0;
+    $('#proteinBlock').classList.toggle('hit', hit);
+    if (hit && !ui.proteinHit && ui.ready) { Motion.once($('#proteinBar'), 'lock'); Sound.win(); }
+    ui.proteinHit = hit;
+
+    const d = getDay(todayKey());
+    const items = [...d.meals.map(m => ({ ...m, kind: 'meal' })), ...d.exercises.map(e => ({ ...e, kind: 'ex' }))].sort((a, b) => b.ts - a.ts);
+    $('#todayLog').innerHTML = `<div class="list-head"><span class="eyebrow">Today's log</span><span class="muted num" style="font-size:12px">${items.length ? items.length + (items.length === 1 ? ' entry' : ' entries') : ''}</span></div>`
+      + (items.length ? items.map(logRow).join('') : '<p class="empty">Nothing logged yet. Start with your first meal.</p>');
+    flashNew($('#todayLog'));
+  }
+  function logRow(i) {
+    const meal = i.kind === 'meal';
+    const detail = meal ? `P ${fmt(i.protein)} · C ${fmt(i.carbs)} · F ${fmt(i.fat)}` : i.detail;
+    let badge = '';
+    if (meal) {
+      if (i.status === 'verifying') badge = '<span class="row-status"><span class="vdot" style="width:5px;height:5px"></span>Verifying</span>';
+      else if (i.pendingUpdate) badge = '<span class="row-status">Update ready</span>';
+      else if (i.status === 'verified') badge = '<span class="row-status muted">Verified</span>';
+    }
+    return `<div class="row" data-id="${i.id}" data-kind="${i.kind}"><span class="t">${clock(i.ts)}</span><div style="min-width:0"><div class="n">${esc(i.name)}${badge}</div><div class="d">${esc(detail || '')}</div></div><span class="k ${meal ? '' : 'earn'}">${meal ? '' : '+'}${fmt(i.calories)}</span><button class="x" data-remove aria-label="Remove">${X}</button></div>`;
+  }
+  function flashNew(root) { if (ui.newId) { Motion.enter($(`[data-id="${ui.newId}"]`, root)); ui.newId = null; } }
+  function removeEntry(row) {
+    const d = ensureDay(todayKey()), id = row.dataset.id;
+    Motion.leave(row, () => {
+      d.meals = d.meals.filter(m => m.id !== id); d.exercises = d.exercises.filter(e => e.id !== id);
+      save(); render();
+    });
+    Sound.untick();
+  }
+
+  /* ---------- FOOD + BACKGROUND VERIFICATION + CHAT ---------- */
+  function findMealRef(id) {
+    for (const dk of Object.keys(S.days)) {
+      const arr = S.days[dk].meals || [];
+      const m = arr.find(x => x.id === id);
+      if (m) return { dayKey: dk, meal: m };
+    }
+    return null;
+  }
+
+  function updateVerifyBar() {
+    const pending = [];
+    Object.values(S.days).forEach(d => (d.meals || []).forEach(m => { if (m.status === 'verifying') pending.push(m); }));
+    const bar = $('#verifyBar');
+    if (!pending.length) { bar.classList.remove('on'); return; }
+    bar.classList.add('on');
+    $('#verifyText').textContent = `Verifying "${pending[0].name}"…`;
+    $('#verifyCount').textContent = pending.length > 1 ? `+${pending.length - 1} queued` : (A.getAIConfig().smartModel || '').split('/').pop();
+  }
+
+  async function runVerification(mealId) {
+    if (ui.verifying.has(mealId)) return;
+    const ref = findMealRef(mealId);
+    if (!ref || ref.meal.status !== 'verifying') return;
+    ui.verifying.add(mealId);
+    updateVerifyBar();
+    try {
+      const photo = ui.photoCache[mealId] || null;
+      const res = await A.verifyMeal({
+        note: ref.meal.rawNote || ref.meal.name,
+        currentMeal: ref.meal,
+        imageBase64: photo ? photo.base64 : null,
+        mimeType: photo ? photo.mime : null
+      });
+      const fresh = findMealRef(mealId);
+      if (!fresh) return;
+      const m = fresh.meal;
+      m.breakdown = res.breakdown || '';
+      if (m.userEdited) {
+        m.status = 'verified';
+        m.pendingUpdate = { name: res.name, calories: res.calories, protein: res.protein, carbs: res.carbs, fat: res.fat };
+      } else {
+        m.name = res.name; m.calories = res.calories; m.protein = res.protein; m.carbs = res.carbs; m.fat = res.fat;
+        m.status = 'verified'; m.pendingUpdate = null;
+      }
+      delete ui.photoCache[mealId];
+      save();
+      render();
+      if (ui.activeMeal === mealId && Motion.Sheet.current && Motion.Sheet.current.id === 'sheet-meal') {
+        openMealSheet(mealId, true);
+      }
+      Sound.tap();
+    } catch (err) {
+      console.warn('Background verification deferred:', err && err.message ? err.message : err);
+      // Keep status='verifying' + rawNote intact so next launch auto-retries!
+    } finally {
+      ui.verifying.delete(mealId);
+      updateVerifyBar();
+    }
+  }
+
+  function resumePendingVerifications() {
+    const cfg = A.getAIConfig();
+    if (!cfg.openRouterKey && typeof __gemini_api_key === 'undefined') { updateVerifyBar(); return; }
+    const ids = [];
+    Object.values(S.days).forEach(d => (d.meals || []).forEach(m => { if (m.status === 'verifying') ids.push(m.id); }));
+    updateVerifyBar();
+    ids.forEach(id => runVerification(id));
+  }
+
+  function addMeal(m, opts = {}) {
+    const meal = {
+      id: uid(),
+      name: (m.name || 'Meal').trim() || 'Meal',
+      calories: Math.round(num(m.calories)),
+      protein: Math.round(num(m.protein)),
+      carbs: Math.round(num(m.carbs)),
+      fat: Math.round(num(m.fat)),
+      ts: Date.now(),
+      rawNote: opts.rawNote || '',
+      status: opts.verify ? 'verifying' : (opts.status || 'manual'),
+      userEdited: !!opts.userEdited,
+      breakdown: opts.breakdown || '',
+      pendingUpdate: null,
+      chat: Array.isArray(opts.chat) ? opts.chat.slice() : []
+    };
+    ensureDay(todayKey()).meals.push(meal);
+    if (opts.photo && opts.verify) ui.photoCache[meal.id] = opts.photo;
+    ui.newId = meal.id; save(); Sound.confirm(); render();
+    if (meal.status === 'verifying') runVerification(meal.id);
+    else updateVerifyBar();
+    return meal;
+  }
+
+  function renderFood() {
+    const meals = [...getDay(todayKey()).meals].sort((a, b) => b.ts - a.ts), t = totals();
+    const seen = new Set(), recent = [];
+    Object.keys(S.days).sort().reverse().forEach(k => [...(S.days[k].meals || [])].reverse().forEach(m => {
+      const key = m.name.toLowerCase();
+      if (!seen.has(key) && recent.length < 6) { seen.add(key); recent.push(m); }
+    }));
+    $('#foodList').innerHTML = `<div class="list-head"><span class="eyebrow">Today's meals</span><span class="muted num" style="font-size:12px">${meals.length ? fmt(t.eaten) + ' kcal · ' + fmt(t.protein) + ' g protein' : ''}</span></div>`
+      + (meals.length ? meals.map(m => logRow({ ...m, kind: 'meal' })).join('') : '<p class="empty">No meals yet today.</p>')
+      + (recent.length ? `<div class="list-head" style="padding-top:24px"><span class="eyebrow">Log again</span></div>` + recent.map(m => `<button class="recent" data-again="${esc(JSON.stringify([m.name, m.calories, m.protein, m.carbs, m.fat]))}"><div style="min-width:0"><div class="n" style="font-weight:500">${esc(m.name)}</div><div class="d muted" style="font-size:12px">${fmt(m.calories)} kcal · P ${fmt(m.protein)}</div></div><span class="plus">${PLUS}</span></button>`).join('') : '');
+    flashNew($('#foodList'));
+    updateVerifyBar();
+  }
+
+  function setFoodMode(mode) {
+    setSeg($('#foodMode'), $(`#foodMode [data-food="${mode}"]`));
+    $('#foodAI').classList.toggle('open', mode === 'ai'); $('#foodManual').classList.toggle('open', mode === 'manual');
+  }
+
+  function renderChatThread(wrapEl, threadEl, messages) {
+    const has = messages && messages.length > 0;
+    wrapEl.classList.toggle('open', has);
+    if (!has) { threadEl.innerHTML = ''; return; }
+    threadEl.innerHTML = messages.map(m => {
+      if (m.role === 'user') return `<div class="msg u">${esc(m.text)}</div>`;
+      return `<div class="msg a"><div>${esc(m.text)}</div>${m.delta ? `<span class="delta num">${esc(m.delta)}</span>` : ''}</div>`;
+    }).join('');
+    requestAnimationFrame(() => { threadEl.scrollTop = threadEl.scrollHeight; });
+  }
+
+  async function analyze() {
+    const note = $('#mealNoteInput').value.trim(), btn = $('#analyzeMealBtn');
+    if (!note && !ui.photo) { Motion.pulse($('#mealNoteInput')); $('#mealNoteInput').focus(); return; }
+    btn.classList.add('busy'); btn.textContent = 'Analyzing';
+    try {
+      const r = await A.analyzeMeal({ note, imageBase64: ui.photo ? ui.photo.base64 : null, mimeType: ui.photo ? ui.photo.mime : null });
+      $('#revName').value = r.name || note || 'Meal';
+      $('#revKcal').value = r.calories ?? ''; $('#revP').value = r.protein ?? ''; $('#revC').value = r.carbs ?? ''; $('#revF').value = r.fat ?? '';
+      ui.revInitial = { name: $('#revName').value, calories: String(r.calories ?? ''), protein: String(r.protein ?? ''), carbs: String(r.carbs ?? ''), fat: String(r.fat ?? ''), rawNote: note || r.name || '' };
+      ui.revChat = [];
+      $('#revChatInput').value = '';
+      renderChatThread($('#revChatWrap'), $('#revChatThread'), ui.revChat);
+      Motion.Sheet.open('sheet-review'); Sound.tap();
+    } catch (e) {
+      const msg = e && e.message === 'NO_KEY' ? 'Add your OpenRouter key in Settings' : (e && e.message ? e.message : 'AI unavailable — switched to Manual');
+      toast(msg);
+      setFoodMode('manual'); $('#manName').value = note; Motion.pulse($('#manKcal'));
+    } finally { btn.classList.remove('busy'); btn.textContent = 'Analyze Meal'; }
+  }
+
+  async function sendReviewChat() {
+    const inp = $('#revChatInput'), text = inp.value.trim(), btn = $('#revChatSend');
+    if (!text) { Motion.pulse(inp); inp.focus(); return; }
+    const cur = { name: $('#revName').value, calories: Math.round(num($('#revKcal').value)), protein: Math.round(num($('#revP').value)), carbs: Math.round(num($('#revC').value)), fat: Math.round(num($('#revF').value)), rawNote: (ui.revInitial && ui.revInitial.rawNote) || $('#revName').value };
+    ui.revChat.push({ role: 'user', text });
+    inp.value = '';
+    renderChatThread($('#revChatWrap'), $('#revChatThread'), ui.revChat);
+    btn.classList.add('busy'); btn.textContent = '…';
+    try {
+      const res = await A.refineMeal({ meal: cur, history: ui.revChat.slice(0, -1), userMessage: text });
+      const delta = `${cur.calories} → ${res.calories} kcal · ${cur.protein} → ${res.protein}g P`;
+      ui.revChat.push({ role: 'assistant', text: res.reply, delta });
+      $('#revName').value = res.name; $('#revKcal').value = res.calories; $('#revP').value = res.protein; $('#revC').value = res.carbs; $('#revF').value = res.fat;
+      ui.revInitial = { name: res.name, calories: String(res.calories), protein: String(res.protein), carbs: String(res.carbs), fat: String(res.fat), rawNote: cur.rawNote + ' | Follow-up: ' + text };
+      Motion.pulse($('#revKcal')); Motion.pulse($('#revP'));
+      renderChatThread($('#revChatWrap'), $('#revChatThread'), ui.revChat);
+      Sound.confirm();
+    } catch (e) {
+      ui.revChat.push({ role: 'assistant', text: (e && e.message) || 'Could not refine right now.' });
+      renderChatThread($('#revChatWrap'), $('#revChatThread'), ui.revChat);
+    } finally { btn.classList.remove('busy'); btn.textContent = 'Ask'; }
+  }
+
+  function openMealSheet(mealId, refreshOnly) {
+    const ref = findMealRef(mealId); if (!ref) return;
+    const m = ref.meal;
+    ui.activeMeal = mealId;
+    $('#mealSheetTitle').textContent = 'Meal';
+    $('#mealSheetStatus').textContent = m.status === 'verifying' ? 'Verifying…' : m.status === 'verified' ? 'Verified' : 'Manual';
+    $('#mdName').value = m.name; $('#mdKcal').value = m.calories; $('#mdP').value = m.protein; $('#mdC').value = m.carbs; $('#mdF').value = m.fat;
+
+    const pb = $('#mealPendingBanner');
+    if (m.pendingUpdate) {
+      pb.style.display = 'flex';
+      $('#mealPendingText').textContent = `Verified: ${m.pendingUpdate.calories} kcal · ${m.pendingUpdate.protein}g P`;
+    } else {
+      pb.style.display = 'none';
+    }
+
+    const mathBtn = $('#mealMathToggle'), mathWrap = $('#mealMathWrap');
+    if (m.breakdown) {
+      mathBtn.style.display = 'inline-block';
+      $('#mealMathBox').textContent = m.breakdown;
+      if (!refreshOnly) mathWrap.classList.remove('open');
+    } else {
+      mathBtn.style.display = 'none';
+      mathWrap.classList.remove('open');
+    }
+
+    $('#mdChatInput').value = '';
+    renderChatThread($('#mdChatWrap'), $('#mdChatThread'), m.chat || []);
+    if (!refreshOnly) { Motion.Sheet.open('sheet-meal'); Sound.tap(); }
+  }
+
+  async function sendMealChat() {
+    const ref = findMealRef(ui.activeMeal); if (!ref) return;
+    const m = ref.meal, inp = $('#mdChatInput'), text = inp.value.trim(), btn = $('#mdChatSend');
+    if (!text) { Motion.pulse(inp); inp.focus(); return; }
+    m.chat = m.chat || [];
+    m.chat.push({ role: 'user', text });
+    inp.value = '';
+    renderChatThread($('#mdChatWrap'), $('#mdChatThread'), m.chat);
+    btn.classList.add('busy'); btn.textContent = '…';
+    try {
+      const prev = { calories: m.calories, protein: m.protein };
+      const res = await A.refineMeal({ meal: m, history: m.chat.slice(0, -1), userMessage: text });
+      const delta = `${prev.calories} → ${res.calories} kcal · ${prev.protein} → ${res.protein}g P`;
+      m.name = res.name; m.calories = res.calories; m.protein = res.protein; m.carbs = res.carbs; m.fat = res.fat;
+      m.status = 'verified'; m.pendingUpdate = null;
+      m.chat.push({ role: 'assistant', text: res.reply, delta });
+      $('#mdName').value = m.name; $('#mdKcal').value = m.calories; $('#mdP').value = m.protein; $('#mdC').value = m.carbs; $('#mdF').value = m.fat;
+      $('#mealSheetStatus').textContent = 'Verified';
+      $('#mealPendingBanner').style.display = 'none';
+      Motion.pulse($('#mdKcal')); Motion.pulse($('#mdP'));
+      renderChatThread($('#mdChatWrap'), $('#mdChatThread'), m.chat);
+      save(); render(); Sound.confirm();
+    } catch (e) {
+      m.chat.push({ role: 'assistant', text: (e && e.message) || 'Could not update right now.' });
+      renderChatThread($('#mdChatWrap'), $('#mdChatThread'), m.chat);
+    } finally { btn.classList.remove('busy'); btn.textContent = 'Ask'; }
+  }
+
+  function clearAI() {
+    $('#mealNoteInput').value = ''; $('#mealPhotoInput').value = ''; ui.photo = null; ui.revInitial = null; ui.revChat = [];
+    $('#photoLabel').classList.remove('has'); $('#photoText').textContent = 'Add a photo of your meal';
+  }
+
+  /* ---------- LIFT ---------- */
+  const allEx = () => W[ui.workout].exercises;
+  const setsOf = ex => ui.sets[ex.id] || (ui.sets[ex.id] = Array(ex.sets).fill(false));
+  const inputsOf = ex => ui.inputs[ex.id] || (ui.inputs[ex.id] = { weight: (S.prevLifts[ex.id] || {}).weight || '', reps: (S.prevLifts[ex.id] || {}).reps || '' });
+  function suggestWorkout() {
+    let last = null;
+    Object.keys(S.days).sort().forEach(k => S.days[k].exercises.forEach(e => { if (e.type === 'lift') last = e.name; }));
+    return last && last.startsWith('Workout A') ? 'B' : 'A';
+  }
+  function renderLift(entering) {
+    const w = W[ui.workout];
+    setSeg($('#workoutSeg'), $(`#workoutSeg [data-workout="${ui.workout}"]`));
+    if ($('#liftList').dataset.workout === ui.workout) { updateLiftSummary(); return; }
+    ExerciseSVG.pauseAll(); Object.values(ui.demos).forEach(d => d.destroy()); ui.demos = {}; ui.openEx = null;
+    $('#liftList').dataset.workout = ui.workout;
+    $('#liftList').innerHTML = w.exercises.map(ex => {
+      const sets = setsOf(ex), inp = inputsOf(ex), prev = S.prevLifts[ex.id];
+      return `<article class="ex" data-ex="${ex.id}">
+        <div class="ex-top"><div><h3>${esc(ex.name)}<svg class="tick" viewBox="0 0 18 18"><path d="M4 9.500l3.200 3.200L14 5.800"/></svg></h3><div class="ex-meta num">${ex.sets} × ${esc(ex.reps)} · ${esc(ex.muscles.join(', '))}</div></div>
+          <button class="form-btn" data-form aria-expanded="false">Form ${CHEV}</button></div>
+        <div class="ex-row"><div class="chips">${sets.map((on, i) => `<button class="chip${on ? ' done' : ''}" data-set="${i}" aria-label="Set ${i + 1}" aria-pressed="${on}"><span>${i + 1}</span>${CHECK}</button>`).join('')}</div>
+          <div class="wr"><div class="unit-field"><input type="text" inputmode="decimal" data-f="weight" value="${esc(inp.weight)}" placeholder="0" aria-label="Weight" /><i>lb</i></div>×<input class="reps" type="text" inputmode="numeric" data-f="reps" value="${esc(inp.reps)}" placeholder="reps" aria-label="Reps" /></div></div>
+        <div class="ex-foot num"><span class="pr">PR</span><span class="last">${prev ? `Last ${esc(prev.weight)} lb × ${esc(prev.reps)}` : 'First session'}</span></div>
+        <div class="disclose"><div><div class="demo"><div class="demo-svg"></div>
+          <div class="demo-ctl"><button class="pp" data-pp>${PAUSE}<span>Pause</span></button><a class="tut" href="https://www.youtube.com/watch?v=${ex.youtubeId}" target="_blank" rel="noopener">Watch tutorial ↗</a></div>
+          <p class="cue">${esc(ex.cue)}</p></div></div></div>
+        <div class="ex-bar"><i></i></div></article>`;
+    }).join('') + `<div class="finish"><button class="btn btn-primary" id="finishBtn">Finish ${w.title}</button><p class="num" id="finishNote"></p></div>`;
+    w.exercises.forEach(updateEx);
+    updateLiftSummary();
+  }
+  function updateEx(ex) {
+    const node = $(`.ex[data-ex="${ex.id}"]`); if (!node) return;
+    const sets = setsOf(ex), done = sets.filter(Boolean).length, prev = S.prevLifts[ex.id], w = num(inputsOf(ex).weight);
+    $('.ex-bar i', node).style.transform = `scaleX(${done / ex.sets})`;
+    node.classList.toggle('complete', done === ex.sets);
+    const pr = !!prev && w > num(prev.bestWeight);
+    const tag = $('.pr', node);
+    if (pr && !tag.classList.contains('on')) Sound.tap();
+    tag.classList.toggle('on', pr);
+  }
+  function updateLiftSummary() {
+    const exs = allEx(), total = exs.reduce((a, e) => a + e.sets, 0), done = exs.reduce((a, e) => a + setsOf(e).filter(Boolean).length, 0);
+    $('#liftHint').textContent = `${done}/${total} sets`;
+    const btn = $('#finishBtn'); if (!btn) return;
+    btn.disabled = done === 0;
+    $('#finishNote').textContent = done ? `About ${fmt(liftKcal(done))} kcal · adds to today` : 'Tap a set as you finish it';
+  }
+  const liftKcal = sets => sets * 2.5 * 3.5 * 3.5 * (S.profile.currentWeight / 2.2046) / 200;
+  function toggleForm(node) {
+    const id = node.dataset.ex, open = !node.classList.contains('open');
+    if (open && ui.openEx && ui.openEx !== id) toggleForm($(`.ex[data-ex="${ui.openEx}"]`));
+    node.classList.toggle('open', open); $('.disclose', node).classList.toggle('open', open);
+    $('[data-form]', node).setAttribute('aria-expanded', open);
+    if (open) {
+      const demo = ui.demos[id] || (ui.demos[id] = ExerciseSVG.mount($('.demo-svg', node), id));
+      demo.userPaused = false; demo.seek(0); demo.play(); setPP(node, true); ui.openEx = id;
+      setTimeout(() => node.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 240);
+    } else {
+      if (ui.demos[id]) ui.demos[id].pause();
+      if (ui.openEx === id) ui.openEx = null;
+    }
+    Sound.tap();
+  }
+  function setPP(node, playing) { $('[data-pp]', node).innerHTML = (playing ? PAUSE + '<span>Pause</span>' : PLAY + '<span>Play</span>'); }
+  function finishWorkout() {
+    const w = W[ui.workout], exs = w.exercises, total = exs.reduce((a, e) => a + e.sets, 0);
+    const done = exs.reduce((a, e) => a + setsOf(e).filter(Boolean).length, 0); if (!done) return;
+    let prs = 0;
+    exs.forEach(ex => {
+      const inp = inputsOf(ex), wt = num(inp.weight);
+      if (!setsOf(ex).some(Boolean) || !inp.weight) return;
+      const prev = S.prevLifts[ex.id], best = prev ? num(prev.bestWeight) : 0;
+      if (prev && wt > best) prs++;
+      S.prevLifts[ex.id] = { weight: String(inp.weight), reps: String(inp.reps), bestWeight: Math.max(best, wt), updatedAt: Date.now() };
+    });
+    const entry = { id: uid(), type: 'lift', name: `${w.title} · ${w.subtitle}`, calories: Math.round(liftKcal(done)), detail: `${done}/${total} sets${prs ? ` · ${prs} PR${prs > 1 ? 's' : ''}` : ''}`, ts: Date.now() };
+    ensureDay(todayKey()).exercises.push(entry);
+    exs.forEach(ex => { delete ui.sets[ex.id]; delete ui.inputs[ex.id]; });
+    $('#liftList').dataset.workout = ''; ui.newId = entry.id;
+    save(); prs ? Sound.win() : Sound.confirm(); go('today');
+  }
+
+  /* ---------- RUN ---------- */
+  const weekStart = w => { const d = new Date(RACE); d.setDate(d.getDate() - (17 - w) * 7 - 6); return d; };
+  const runDate = (w, i) => { const d = weekStart(w); d.setDate(d.getDate() + ({ tue: 1, thu: 3, sat: 5, sun: 6 })[i]); return d; };
+  function currentWeek() {
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const n = Math.floor((now - weekStart(1)) / 6048e5) + 1;
+    return n < 1 ? 0 : n > 17 ? 18 : n;
+  }
+  function lastPace() {
+    let pace = 65 / 6;
+    Object.keys(S.days).sort().forEach(k => S.days[k].exercises.forEach(e => {
+      const m = e.type === 'run' && /([\d.]+) mi · ([\d.]+) min/.exec(e.detail || '');
+      if (m && +m[1] > 0) pace = +m[2] / +m[1];
+    }));
+    return pace;
+  }
+  function renderRunLive(instant) {
+    const mi = num($('#runDist').value), min = num($('#runDur').value);
+    Motion.roll($('#runPace'), mi > 0 ? (min * 60) / mi : 0, { fmt: paceFmt, instant, dur: 500 });
+    Motion.roll($('#runKcal'), 0.63 * S.profile.currentWeight * mi, { instant, dur: 500 });
+    $('#logRunBtn').disabled = !(mi > 0 && min > 0);
+  }
+  function renderRun(entering) {
+    const days = Math.max(Math.ceil((RACE - new Date().setHours(0, 0, 0, 0)) / 864e5), 0), cw = currentWeek();
+    Motion.roll($('#raceDays'), days, { instant: !entering });
+    $('#raceWeek').textContent = cw === 0 ? `17-week build starts ${short(weekStart(1))}` : cw > 17 ? 'Race complete' : `Week ${cw} of 17`;
+    setSeg($('#surfaceSeg'), $(`#surfaceSeg [data-surface="${$('#runSurface').value}"]`));
+    renderRunLive(!entering);
+    $('#runSchedule').innerHTML = PLAN.map(w => {
+      const a = weekStart(w.week), b = runDate(w.week, 'sun'), total = w.runs.reduce((s, r) => s + r.mi, 0);
+      return `<div class="wk${w.week === cw ? ' now' : ''}" data-week="${w.week}"><b>Week ${w.week}</b><span class="num">${short(a)} – ${short(b)} · ${total.toFixed(1)} mi</span></div>`
+        + w.runs.map(r => {
+          const key = `w${w.week}-${r.id}`, done = !!S.completedRuns[key];
+          return `<button class="run${done ? ' done' : ''}${r.mi ? '' : ' rest'}${ui.pendingRun === key ? ' sel' : ''}" data-run="${key}"><span class="ck" data-ck>${CHECK}</span><span class="dy">${r.day}</span><span class="lb">${esc(r.label)}</span><span class="mi num">${r.mi ? r.mi.toFixed(1) + ' mi' : '—'}</span></button>`;
+        }).join('');
+    }).join('');
+    if (entering) { const el = $(`.wk[data-week="${Math.min(Math.max(cw, 1), 17)}"]`); if (el) $('#runSchedule').scrollTop = el.offsetTop - $('#runSchedule').offsetTop; }
+    renderPending();
+  }
+  function findRun(key) { const m = /^w(\d+)-(\w+)$/.exec(key), w = PLAN[+m[1] - 1]; return { week: w.week, run: w.runs.find(r => r.id === m[2]) }; }
+  function renderPending() {
+    const on = !!ui.pendingRun;
+    if (on) { const { week, run } = findRun(ui.pendingRun); $('#pendingText').textContent = `Logging Week ${week} · ${run.day} · ${run.label}`; }
+    $('#pendingWrap').classList.toggle('open', on);
+    $$('.run').forEach(b => b.classList.toggle('sel', b.dataset.run === ui.pendingRun));
+  }
+  function prefill(key) {
+    const { run } = findRun(key);
+    ui.pendingRun = key;
+    $('#runDist').value = run.mi.toFixed(1); $('#runDur').value = Math.round(run.mi * lastPace());
+    Motion.pulse($('#runDist')); Motion.pulse($('#runDur'));
+    renderRunLive(); renderPending(); Sound.tick();
+  }
+  function logRun() {
+    const mi = num($('#runDist').value), min = num($('#runDur').value); if (!(mi > 0 && min > 0)) return;
+    const pending = ui.pendingRun ? findRun(ui.pendingRun) : null, surface = $('#runSurface').value;
+    const entry = { id: uid(), type: 'run', name: pending ? `${pending.run.label}` : 'Run', calories: Math.round(0.63 * S.profile.currentWeight * mi), detail: `${mi.toFixed(1)} mi · ${Math.round(min)} min · ${paceFmt(min * 60 / mi)} /mi · ${surface}`, ts: Date.now() };
+    ensureDay(todayKey()).exercises.push(entry);
+    if (ui.pendingRun) {
+      S.completedRuns[ui.pendingRun] = true;
+      const row = $(`.run[data-run="${ui.pendingRun}"]`); if (row) row.classList.add('done');
+      ui.pendingRun = null; renderPending();
+    }
+    save(); Sound.confirm();
+    const btn = $('#logRunBtn'); btn.textContent = `Logged · +${fmt(entry.calories)} kcal`;
+    clearTimeout(btn._t); btn._t = setTimeout(() => { btn.textContent = 'Log Run'; }, 1600);
+    ui.newId = entry.id;
+  }
+
+  /* ---------- PROGRESS ---------- */
+  function renderProgress(entering) {
+    const p = S.profile, ws = [...S.weighIns].sort((a, b) => a.date < b.date ? -1 : 1);
+    const cur = ws.length ? ws[ws.length - 1].weight : p.currentWeight, change = cur - p.startWeight, toGoal = cur - p.goalWeight;
+    let active = 0; const cells = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const day = getDay(dateKey(d)), lvl = day.exercises.length ? 2 : day.meals.length ? 1 : 0;
+      if (lvl) active++; cells.push(`<i class="${lvl ? 'l' + lvl : ''}${i === 0 ? ' today' : ''}" title="${short(d)}"></i>`);
+    }
+    let runs = 0, miles = 0, lifts = 0, meals = 0;
+    Object.values(S.days).forEach(d => { meals += d.meals.length; d.exercises.forEach(e => { if (e.type === 'run') { runs++; const m = /([\d.]+) mi/.exec(e.detail || ''); if (m) miles += +m[1]; } else lifts++; }); });
+    $('#progressBody').innerHTML = `
+      <div class="chart-head"><div class="v num"><span id="chartVal">${cur.toFixed(1)}</span><small>lb</small></div><span class="muted num" id="chartDate" style="font-size:12px">${ws.length ? 'Latest · ' + short(parseKey(ws[ws.length - 1].date)) : 'No weigh-ins yet'}</span></div>
+      <svg id="chart" viewBox="0 0 350 170" role="img" aria-label="Weight trend"></svg>
+      <div class="trio num"><div><b>${p.startWeight.toFixed(1)}</b><span>Start</span></div><div><b>${change > 0 ? '+' : change < 0 ? '−' : ''}${Math.abs(change).toFixed(1)}</b><span>Change</span></div><div><b${toGoal <= 0 ? ' style="color:var(--emerald)"' : ''}>${toGoal <= 0 ? 'Reached' : toGoal.toFixed(1)}</b><span>To ${p.goalWeight} lb goal</span></div></div>
+      <div class="list-head" style="padding-top:24px"><span class="eyebrow">Last 30 days</span><span class="muted num" style="font-size:12px">${active} of 30 logged</span></div>
+      <div class="grid30">${cells.join('')}</div>
+      <div class="list-head" style="padding-top:24px"><span class="eyebrow">Lifetime</span></div>
+      <div class="quad num"><div><b>${runs}</b><span>Runs</span></div><div><b>${miles.toFixed(1)}</b><span>Miles</span></div><div><b>${lifts}</b><span>Lifts</span></div><div><b>${fmt(meals)}</b><span>Meals</span></div></div>`;
+    drawChart(ws, cur, entering);
+  }
+  function drawChart(ws, cur, animate) {
+    const svg = $('#chart'), p = S.profile, Wd = 350, H = 170, L = 0, R = 318, T = 14, B = 146;
+    const pts = ws.length ? ws : [{ date: todayKey(), weight: p.currentWeight }];
+    const vals = pts.map(w => w.weight).concat(p.goalWeight, p.startWeight);
+    const lo = Math.min(...vals) - 1.5, hi = Math.max(...vals) + 1.5;
+    const t0 = +parseKey(pts[0].date), t1 = Math.max(+parseKey(pts[pts.length - 1].date), t0 + 864e5 * 13);
+    const x = d => L + 4 + (R - L - 8) * ((+parseKey(d) - t0) / (t1 - t0)), y = v => T + (B - T) * (1 - (v - lo) / (hi - lo));
+    const xy = pts.map(w => [x(w.date), y(w.weight)]);
+    let d = `M${xy[0][0].toFixed(1)} ${xy[0][1].toFixed(1)}`;
+    for (let i = 1; i < xy.length; i++) { const mx = (xy[i - 1][0] + xy[i][0]) / 2; d += `C${mx.toFixed(1)} ${xy[i - 1][1].toFixed(1)} ${mx.toFixed(1)} ${xy[i][1].toFixed(1)} ${xy[i][0].toFixed(1)} ${xy[i][1].toFixed(1)}`; }
+    const gy = y(p.goalWeight), sy = y(p.startWeight), end = xy[xy.length - 1];
+    svg.innerHTML = `
+      <path d="M${L} ${sy.toFixed(1)}H${R}" stroke="#1e1e1e" />
+      <path d="M${L} ${gy.toFixed(1)}H${R}" stroke="#8e8e93" stroke-dasharray="3 5" />
+      <text x="${Wd}" y="${(gy + 3.5).toFixed(1)}" text-anchor="end" fill="#8e8e93" font-size="10.500">${p.goalWeight}</text>
+      <text x="${Wd}" y="${(sy + 3.5).toFixed(1)}" text-anchor="end" fill="#48484a" font-size="10.500">${p.startWeight}</text>
+      <text x="${L}" y="${H - 6}" fill="#48484a" font-size="10.500">${short(new Date(t0))}</text>
+      <text x="${R}" y="${H - 6}" text-anchor="end" fill="#48484a" font-size="10.500">${short(new Date(t1))}</text>
+      <path id="trend" d="${d}" fill="none" stroke="#fff" stroke-width="1.750" stroke-linecap="round" stroke-linejoin="round" />
+      <circle id="endDot" cx="${end[0].toFixed(1)}" cy="${end[1].toFixed(1)}" r="3.500" fill="#fff" />
+      <g id="scrub" opacity="0"><path id="scrubLine" stroke="#48484a" d="M0 ${T - 6}V${B + 6}" /><circle id="scrubDot" r="4.500" fill="#000" stroke="#fff" stroke-width="1.750" /></g>`;
+    if (animate && xy.length > 1) {
+      Motion.drawPath($('#trend'));
+      $('#endDot').animate([{ opacity: 0, transform: 'scale(0)' }, { opacity: 0, transform: 'scale(0)', offset: 0.7 }, { opacity: 1, transform: 'scale(1)' }], { duration: 1100, easing: 'cubic-bezier(0.34,1.4,0.5,1)' });
+      $('#endDot').style.transformOrigin = `${end[0]}px ${end[1]}px`;
+    }
+    const restore = () => { $('#scrub').setAttribute('opacity', 0); $('#chartVal').textContent = cur.toFixed(1); $('#chartDate').textContent = ws.length ? 'Latest · ' + short(parseKey(ws[ws.length - 1].date)) : 'No weigh-ins yet'; };
+    let last = -1;
+    const scrub = e => {
+      if (!ws.length) return;
+      const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) / r.width * Wd;
+      let bi = 0; xy.forEach((q, i) => { if (Math.abs(q[0] - px) < Math.abs(xy[bi][0] - px)) bi = i; });
+      $('#scrub').setAttribute('opacity', 1);
+      $('#scrubLine').setAttribute('transform', `translate(${xy[bi][0].toFixed(1)} 0)`);
+      $('#scrubDot').setAttribute('cx', xy[bi][0].toFixed(1)); $('#scrubDot').setAttribute('cy', xy[bi][1].toFixed(1));
+      $('#chartVal').textContent = pts[bi].weight.toFixed(1);
+      $('#chartDate').textContent = parseKey(pts[bi].date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+      if (bi !== last) { last = bi; Sound.tap(); }
+    };
+    svg.onpointerdown = e => { svg.setPointerCapture(e.pointerId); scrub(e); };
+    svg.onpointermove = e => { if (e.buttons || e.pointerType === 'touch') scrub(e); };
+    svg.onpointerup = svg.onpointercancel = () => { last = -1; restore(); };
+  }
+  function logWeight() {
+    const v = num($('#weighInInput').value), inp = $('#weighInInput');
+    if (!(v > 50 && v < 500)) { Motion.pulse(inp); inp.focus(); return; }
+    const k = todayKey(), i = S.weighIns.findIndex(w => w.date === k), rec = { date: k, weight: Math.round(v * 10) / 10 };
+    i >= 0 ? S.weighIns[i] = rec : S.weighIns.push(rec);
+    S.profile.currentWeight = rec.weight; inp.value = ''; inp.blur();
+    save(); Sound.confirm(); renderProgress(true);
+  }
+
+  /* ---------- settings / account ---------- */
+  function syncModelPresets(cur) {
+    $$('#modelPresets .preset-btn').forEach(b => b.classList.toggle('on', b.dataset.model === cur));
+  }
+  function openSettings() {
+    const p = S.profile, ai = A.getAIConfig();
+    $('#setKcal').value = p.baselineKcal; $('#setProtein').value = p.proteinTarget; $('#setGoal').value = p.goalWeight;
+    $('#setNet').setAttribute('aria-checked', !!p.netMode); $('#setSound').setAttribute('aria-checked', !!p.soundEnabled);
+    $('#setOrKey').value = ai.openRouterKey || '';
+    $('#setSmartModel').value = ai.smartModel || 'google/gemini-4-neon';
+    syncModelPresets($('#setSmartModel').value);
+    $('#setWebSearch').setAttribute('aria-checked', !!ai.webSearch);
+    $('#pasteWrap').classList.remove('open');
+    $('#resetBtn').textContent = 'Reset all data';
+    Motion.Sheet.open('sheet-settings');
+  }
+  async function openAccount() {
+    const a = await A.getAuthStatus();
+    $('#authTitle').textContent = a.signedIn ? (a.email || 'Signed in') : (a.mode === 'cloud' ? 'Cloud Session' : 'Local mode');
+    $('#authDetail').textContent = a.mode === 'cloud' ? (a.email || 'Synced to Firebase') : 'Saved on this device (use Backup in Settings).';
+    $('#authSync').textContent = a.mode === 'local' ? 'Off' : 'On';
+    $('#authActionBtn').textContent = a.signedIn ? 'Sign out' : 'Sign in';
+    Motion.Sheet.open('sheet-account');
+  }
+  function sampleData() {
+    const base = structuredClone(window.PULSE_PACE_SCHEMA), names = [['Tofu scramble + toast', 420, 28, 38, 16], ['Sofritas bowl, rice, guac', 640, 30, 72, 24], ['Protein oats + berries', 380, 26, 52, 8], ['Lentil pasta, marinara', 560, 34, 78, 12], ['Tempeh stir-fry', 510, 36, 44, 20], ['Pea protein shake', 180, 27, 8, 3]];
+    for (let i = 26; i >= 0; i--) {
+      const d = new Date(); d.setDate(d.getDate() - i); const k = dateKey(d);
+      if (i % 9 === 4) continue;
+      const day = base.days[k] = { meals: [], exercises: [] }, n = i === 0 ? 2 : 3 + (i % 2);
+      for (let j = 0; j < n; j++) { const m = names[(i + j * 2) % names.length]; d.setHours(8 + j * 4, (i * 7) % 60); day.meals.push({ id: uid(), name: m[0], calories: m[1], protein: m[2], carbs: m[3], fat: m[4], ts: +d }); }
+      if (i && i % 3 === 0) { d.setHours(18, 10); day.exercises.push({ id: uid(), type: 'lift', name: (i % 2 ? 'Workout A · Glutes & Hips' : 'Workout B · Shape & Deep Core'), calories: 172, detail: '17/17 sets', ts: +d }); }
+      if (i && i % 4 === 1) { const mi = 3 + (i % 3); d.setHours(7, 5); day.exercises.push({ id: uid(), type: 'run', name: 'Easy', calories: Math.round(0.63 * 143 * mi), detail: `${mi.toFixed(1)} mi · ${Math.round(mi * 10.6)} min · 10:36 /mi · Road`, ts: +d }); }
+      if (i % 2 === 0 || i < 4) base.weighIns.push({ date: k, weight: Math.round((145 - (26 - i) * 0.125 + Math.sin(i * 1.7) * 0.45) * 10) / 10 });
+    }
+    base.profile.currentWeight = base.weighIns[base.weighIns.length - 1].weight;
+    const w = { hip_thrust: 135, rdl: 70, abduction: 90, split_squat: 25, leg_press: 180, curtsy: 20, kickback: 25 };
+    for (const id in w) base.prevLifts[id] = { weight: String(w[id]), reps: '10', bestWeight: w[id], updatedAt: Date.now() - 864e5 * 3 };
+    return base;
+  }
+  async function replaceState(next) {
+    S = next; ui.sets = {}; ui.inputs = {}; ui.pendingRun = null; ui.ready = false; $('#liftList').dataset.workout = '';
+    await A.saveState(S); Sound.enabled = !!S.profile.soundEnabled; ui.proteinHit = false;
+    ui.workout = suggestWorkout(); Motion.Sheet.close(); go('today', true); ui.ready = true;
+  }
+
+  /* ---------- events ---------- */
+  function bind() {
+    $('#tabBar').addEventListener('click', e => { const b = e.target.closest('.tab-btn'); if (b) { go(b.dataset.tab); Sound.tap(); } });
+    document.addEventListener('click', e => {
+      const g = e.target.closest('[data-goto]'); if (g) { go(g.dataset.goto); Sound.tap(); return; }
+      const rm = e.target.closest('[data-remove]'); if (rm) return removeEntry(rm.closest('.row'));
+      const row = e.target.closest('.row[data-kind="meal"]'); if (row) return openMealSheet(row.dataset.id);
+      const ag = e.target.closest('[data-again]'); if (ag) { const [name, calories, protein, carbs, fat] = JSON.parse(ag.dataset.again); return addMeal({ name, calories, protein, carbs, fat }, { status: 'manual' }); }
+    });
+    $('#modeToggle').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.profile.netMode = b.dataset.mode === 'net'; save(); Sound.tap(); renderToday(); });
+
+    $('#foodMode').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { setFoodMode(b.dataset.food); Sound.tap(); } });
+    $('#analyzeMealBtn').addEventListener('click', analyze);
+    $('#mealNoteInput').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+    $('#mealPhotoInput').addEventListener('change', async e => {
+      const file = e.target.files[0]; if (!file) return;
+      try {
+        const comp = await compressPhoto(file);
+        ui.photo = { base64: comp.base64, mime: comp.mime };
+        $('#photoThumb').src = comp.dataUrl; $('#photoLabel').classList.add('has'); $('#photoText').textContent = 'Photo ready · tap to replace';
+      } catch { toast('Could not load photo'); }
+    });
+    $('#revChatSend').addEventListener('click', sendReviewChat);
+    $('#revChatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendReviewChat(); });
+    $('#revLogBtn').addEventListener('click', () => {
+      const init = ui.revInitial || {};
+      const edited = init.calories !== undefined && (
+        $('#revKcal').value.trim() !== String(init.calories) ||
+        $('#revP').value.trim() !== String(init.protein) ||
+        $('#revC').value.trim() !== String(init.carbs) ||
+        $('#revF').value.trim() !== String(init.fat)
+      );
+      const shouldVerify = !!(A.getAIConfig().openRouterKey || typeof __gemini_api_key !== 'undefined');
+      addMeal(
+        { name: $('#revName').value, calories: $('#revKcal').value, protein: $('#revP').value, carbs: $('#revC').value, fat: $('#revF').value },
+        { rawNote: init.rawNote || $('#revName').value, verify: shouldVerify, userEdited: edited, photo: ui.photo, chat: ui.revChat }
+      );
+      clearAI(); Motion.Sheet.close();
+    });
+
+    // Meal detail sheet controls
+    $('#mealMathToggle').addEventListener('click', () => {
+      const open = $('#mealMathWrap').classList.toggle('open');
+      $('#mealMathToggle').textContent = open ? 'Ingredient math ▴' : 'Ingredient math ▾';
+    });
+    $('#mealApplyPending').addEventListener('click', () => {
+      const ref = findMealRef(ui.activeMeal); if (!ref || !ref.meal.pendingUpdate) return;
+      const m = ref.meal, u = m.pendingUpdate;
+      m.name = u.name; m.calories = u.calories; m.protein = u.protein; m.carbs = u.carbs; m.fat = u.fat;
+      m.pendingUpdate = null; m.userEdited = false;
+      save(); render(); openMealSheet(m.id, true); Sound.confirm(); toast('Verified macros applied');
+    });
+    $('#mealReverifyBtn').addEventListener('click', () => {
+      const ref = findMealRef(ui.activeMeal); if (!ref) return;
+      ref.meal.status = 'verifying'; ref.meal.userEdited = false; ref.meal.pendingUpdate = null;
+      save(); render(); $('#mealSheetStatus').textContent = 'Verifying…';
+      runVerification(ref.meal.id);
+    });
+    $('#mdChatSend').addEventListener('click', sendMealChat);
+    $('#mdChatInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendMealChat(); });
+    $('#mdSaveBtn').addEventListener('click', () => {
+      const ref = findMealRef(ui.activeMeal); if (!ref) return;
+      const m = ref.meal;
+      m.name = ($('#mdName').value || 'Meal').trim() || 'Meal';
+      m.calories = Math.round(num($('#mdKcal').value)); m.protein = Math.round(num($('#mdP').value));
+      m.carbs = Math.round(num($('#mdC').value)); m.fat = Math.round(num($('#mdF').value));
+      m.userEdited = true;
+      save(); render(); Motion.Sheet.close(); Sound.confirm();
+    });
+    $('#mdDeleteBtn').addEventListener('click', () => {
+      const ref = findMealRef(ui.activeMeal); if (!ref) return;
+      S.days[ref.dayKey].meals = S.days[ref.dayKey].meals.filter(x => x.id !== ui.activeMeal);
+      ui.activeMeal = null; save(); render(); updateVerifyBar(); Motion.Sheet.close(); Sound.untick();
+    });
+    $('#manualLogBtn').addEventListener('click', () => {
+      if (!num($('#manKcal').value)) { Motion.pulse($('#manKcal')); $('#manKcal').focus(); return; }
+      addMeal({ name: $('#manName').value, calories: $('#manKcal').value, protein: $('#manP').value, carbs: $('#manC').value, fat: $('#manF').value });
+      ['manName', 'manKcal', 'manP', 'manC', 'manF'].forEach(id => { $('#' + id).value = ''; });
+    });
+
+    $('#workoutSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || b.dataset.workout === ui.workout) return; ui.workout = b.dataset.workout; Sound.tap(); renderLift(); Motion.slideIn($('#liftList'), ui.workout === 'B' ? 1 : -1); $('#liftList').scrollTop = 0; });
+    $('#liftList').addEventListener('click', e => {
+      const node = e.target.closest('.ex');
+      if (e.target.closest('#finishBtn')) return finishWorkout();
+      if (!node) return;
+      const ex = allEx().find(x => x.id === node.dataset.ex);
+      const chip = e.target.closest('.chip');
+      if (chip) {
+        const sets = setsOf(ex), i = +chip.dataset.set; sets[i] = !sets[i];
+        chip.classList.toggle('done', sets[i]); chip.setAttribute('aria-pressed', sets[i]);
+        sets[i] ? (sets.every(Boolean) ? Sound.confirm() : Sound.tick()) : Sound.untick();
+        updateEx(ex); updateLiftSummary(); return;
+      }
+      if (e.target.closest('[data-form]')) return toggleForm(node);
+      if (e.target.closest('[data-pp]')) { const d = ui.demos[ex.id]; const playing = d.toggle(); d.userPaused = !playing; setPP(node, playing); }
+    });
+    $('#liftList').addEventListener('input', e => {
+      const node = e.target.closest('.ex'), f = e.target.dataset.f; if (!node || !f) return;
+      const ex = allEx().find(x => x.id === node.dataset.ex); inputsOf(ex)[f] = e.target.value; updateEx(ex);
+    });
+
+    ['runDist', 'runDur'].forEach(id => $('#' + id).addEventListener('input', () => renderRunLive()));
+    $('#surfaceSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $('#runSurface').value = b.dataset.surface; setSeg($('#surfaceSeg'), b); Sound.tap(); });
+    $('#logRunBtn').addEventListener('click', logRun);
+    $('#pendingClear').addEventListener('click', () => { ui.pendingRun = null; renderPending(); });
+    $('#runSchedule').addEventListener('click', e => {
+      const row = e.target.closest('.run'); if (!row) return;
+      const key = row.dataset.run;
+      if (e.target.closest('[data-ck]')) {
+        const on = !S.completedRuns[key]; on ? S.completedRuns[key] = true : delete S.completedRuns[key];
+        row.classList.toggle('done', on); save(); on ? Sound.confirm() : Sound.untick(); return;
+      }
+      prefill(key);
+    });
+
+    $('#saveWeightBtn').addEventListener('click', logWeight);
+    $('#weighInInput').addEventListener('keydown', e => { if (e.key === 'Enter') logWeight(); });
+
+    $('#settingsBtn').addEventListener('click', openSettings);
+    $('#accountBtn').addEventListener('click', openAccount);
+    const bindNum = (id, key, min) => $('#' + id).addEventListener('change', e => { const v = num(e.target.value); if (v >= min) { S.profile[key] = v; save(); render(); } else e.target.value = S.profile[key]; });
+    bindNum('setKcal', 'baselineKcal', 800); bindNum('setProtein', 'proteinTarget', 10); bindNum('setGoal', 'goalWeight', 60);
+    const bindSwitch = (id, key) => $('#' + id).addEventListener('click', e => { S.profile[key] = !S.profile[key]; e.currentTarget.setAttribute('aria-checked', S.profile[key]); Sound.enabled = !!S.profile.soundEnabled; Sound.tick(); save(); render(); });
+    bindSwitch('setNet', 'netMode'); bindSwitch('setSound', 'soundEnabled');
+    $('#setOrKey').addEventListener('change', e => { A.setAIConfig({ openRouterKey: e.target.value.trim() }); toast('OpenRouter key saved'); resumePendingVerifications(); });
+    $('#setSmartModel').addEventListener('change', e => { const v = e.target.value.trim() || 'google/gemini-4-neon'; A.setAIConfig({ smartModel: v }); syncModelPresets(v); toast('Model updated'); });
+    $('#modelPresets').addEventListener('click', e => {
+      const b = e.target.closest('.preset-btn'); if (!b) return;
+      $('#setSmartModel').value = b.dataset.model; A.setAIConfig({ smartModel: b.dataset.model }); syncModelPresets(b.dataset.model); Sound.tap();
+    });
+    $('#setWebSearch').addEventListener('click', e => {
+      const next = !A.getAIConfig().webSearch; A.setAIConfig({ webSearch: next });
+      e.currentTarget.setAttribute('aria-checked', next); Sound.tick();
+    });
+
+    // Copy / Paste / Export / Import Backup
+    function restoreFromJson(raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || !parsed.days) throw new Error('Invalid backup format');
+        const next = Object.assign(structuredClone(window.PULSE_PACE_SCHEMA), parsed);
+        next.profile = Object.assign({}, window.PULSE_PACE_SCHEMA.profile, parsed.profile || {});
+        replaceState(next);
+        toast('Backup restored');
+      } catch { toast('Invalid backup JSON'); }
+    }
+    $('#copyBackupBtn').addEventListener('click', async () => {
+      const payload = JSON.stringify(S);
+      try {
+        await navigator.clipboard.writeText(payload);
+        toast('Backup copied to clipboard'); Sound.confirm();
+      } catch {
+        $('#pasteInput').value = payload; $('#pasteWrap').classList.add('open'); $('#pasteInput').select();
+        toast('Select & copy backup below');
+      }
+    });
+    $('#pasteBackupBtn').addEventListener('click', async () => {
+      try {
+        const txt = await navigator.clipboard.readText();
+        if (txt && txt.trim().startsWith('{')) return restoreFromJson(txt.trim());
+      } catch {}
+      $('#pasteInput').value = ''; $('#pasteWrap').classList.toggle('open'); $('#pasteInput').focus();
+    });
+    $('#applyPasteBtn').addEventListener('click', () => restoreFromJson($('#pasteInput').value.trim()));
+    $('#exportJsonBtn').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `pulse-pace-backup-${todayKey()}.json`; a.click();
+      toast('Exported backup file');
+    });
+    $('#importJsonBtn').addEventListener('click', () => $('#importJsonFile').click());
+    $('#importJsonFile').addEventListener('change', e => {
+      const f = e.target.files[0]; if (!f) return;
+      const fr = new FileReader(); fr.onload = () => restoreFromJson(String(fr.result || '')); fr.readAsText(f);
+      e.target.value = '';
+    });
+
+    $('#authActionBtn').addEventListener('click', async () => {
+      try {
+        const st = await A.getAuthStatus();
+        if (st.signedIn) { await A.signOutGoogle(); toast('Signed out'); }
+        else { await A.signInGoogle(); toast('Signed in'); }
+        openAccount();
+      } catch (e) { toast((e && e.message) || 'Use local mode or host on Netlify/Vercel'); }
+    });
+
+    $('#resetBtn').addEventListener('click', e => { if (e.target.dataset.arm) { delete e.target.dataset.arm; replaceState(structuredClone(window.PULSE_PACE_SCHEMA)); } else { e.target.dataset.arm = 1; e.target.textContent = 'Tap again to erase'; } });
+
+    Motion.bindSheets();
+    window.addEventListener('resize', syncSegs);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) ExerciseSVG.pauseAll(); else if (ui.tab === 'lift' && ui.openEx && !ui.demos[ui.openEx].userPaused) ui.demos[ui.openEx].play(); });
+  }
+
+  function init() {
+    // Synchronous-first boot: NEVER block bind() or rendering on async cloud calls!
+    const loaded = A.loadStateSync(), base = structuredClone(window.PULSE_PACE_SCHEMA);
+    S = Object.assign(base, loaded || {}); S.profile = Object.assign({}, window.PULSE_PACE_SCHEMA.profile, (loaded || {}).profile);
+    Sound.enabled = !!S.profile.soundEnabled;
+    $('#dateLabel').textContent = new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    ui.workout = suggestWorkout();
+    bind(); setFoodMode('ai'); go('today', true);
+    ui.proteinHit = totals().protein >= S.profile.proteinTarget; ui.ready = true;
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(syncSegs);
+
+    // Auto-resume any meals that were mid-verification before reload
+    setTimeout(resumePendingVerifications, 300);
+
+    // Non-blocking background Firebase hydration (only active if __firebase_config exists)
+    A.initFirebaseBackground(remote => {
+      if (!remote || typeof remote !== 'object') return;
+      const merged = Object.assign(structuredClone(window.PULSE_PACE_SCHEMA), remote);
+      merged.profile = Object.assign({}, window.PULSE_PACE_SCHEMA.profile, remote.profile || {});
+      S = merged;
+      try { localStorage.setItem('pulse_pace_state', JSON.stringify(S)); } catch {}
+      render();
+      resumePendingVerifications();
+    });
+  }
+  init();
+
+  return { go, get state() { return S; }, render: () => render(), soundOn: () => Sound.enabled };
+})();
+</script>
+</body>
+</html>
