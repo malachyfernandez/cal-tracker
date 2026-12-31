@@ -719,7 +719,7 @@
       const AI_KEY = 'pulse_pace_ai_cfg_v1';
       const DEFAULT_AI = {
         openRouterKey: '',
-        fastModel: 'google/gemini-4-hydrogen',
+        fastModel: 'openai/gpt-4.1-mini',
         smartModel: 'google/gemini-4-neon',
         webSearch: true
       };
@@ -839,8 +839,8 @@
           delete body.plugins;
           resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         }
-        if (!resp.ok && model !== 'google/gemini-4-hydrogen') {
-          body.model = 'google/gemini-4-hydrogen';
+        if (!resp.ok && model !== 'openai/gpt-4.1-mini') {
+          body.model = 'openai/gpt-4.1-mini';
           if (webSearch) body.plugins = [{ id: 'web', max_results: 4 }];
           resp = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(body) });
         }
@@ -903,10 +903,10 @@ Return ONLY a JSON object with keys:
         let raw = '';
         if (hasOpenRouter()) {
           raw = await callOpenRouter({
-            model: cfg.fastModel || 'google/gemini-4-hydrogen',
+            model: cfg.fastModel || 'openai/gpt-4.1-mini',
             messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
             webSearch: false,
-            maxTokens: 350
+            maxTokens: 600
           });
         } else {
           const parts = [{ text: prompt }];
@@ -947,7 +947,7 @@ Instructions:
             model: cfg.smartModel || 'google/gemini-4-neon',
             messages: [{ role: 'user', content: buildUserContent(prompt, imageBase64, mimeType) }],
             webSearch: !!cfg.webSearch,
-            maxTokens: 1600
+            maxTokens: 2400
           });
         } else {
           const parts = [{ text: prompt }];
@@ -991,7 +991,7 @@ Apply the user's correction accurately (checking current brand labels if needed)
             model: cfg.smartModel || 'google/gemini-4-neon',
             messages: msgs,
             webSearch: !!cfg.webSearch,
-            maxTokens: 900
+            maxTokens: 1600
           });
         } else {
           const flat = msgs.map(m => `${m.role.toUpperCase()}: ${m.content}`).join('\n\n');
