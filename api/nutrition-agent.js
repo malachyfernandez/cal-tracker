@@ -247,7 +247,7 @@ module.exports = async function handler(req, res) {
 
   const origin = req.headers.origin || 'https://cal-tracker-olive.vercel.app';
   const mode = body.mode === 'refine' ? 'refine' : 'verify';
-  const smartModel = body.smartModel || 'google/gemini-4-neon';
+  const smartModel = body.smartModel || 'google/gemini-4-hydrogen';
   const webSearch = body.webSearch !== false;
   const mealHistory = Array.isArray(body.mealHistory) ? body.mealHistory : [];
   const tools = buildTools(webSearch);

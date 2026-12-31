@@ -262,20 +262,44 @@
 
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; } }
 
-  /* === UPGRADES: VERIFY STRIP, MEAL CHAT, AI SETTINGS & BACKUP === */
+  /* === UPGRADES: FLOATING VERIFY PILL, MEAL CHAT, AI SETTINGS & BACKUP === */
   .verify-bar {
-    flex-shrink: 0; display: grid; grid-template-rows: 0fr; opacity: 0;
-    border-bottom: 0 solid var(--border); background: var(--surface);
-    transition: grid-template-rows 0.35s var(--ease-out), opacity 0.25s, border-bottom-width 0.25s;
+    position: fixed; left: 50%; bottom: max(18px, calc(env(safe-area-inset-bottom) + 14px));
+    transform: translate(-50%, 16px) scale(0.96); opacity: 0; pointer-events: none; z-index: 80;
+    max-width: min(calc(100vw - 32px), 380px);
+    padding: 10px 16px; border-radius: 999px;
+    background: rgba(24, 24, 28, 0.92);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), 0 2px 6px rgba(0, 0, 0, 0.28);
+    transition: transform 0.35s var(--spring), opacity 0.25s var(--ease-out);
   }
-  .verify-bar.on { grid-template-rows: 1fr; opacity: 1; border-bottom-width: 1px; }
-  .verify-bar > div { overflow: hidden; min-height: 0; }
+  .verify-bar.on { transform: translate(-50%, 0) scale(1); opacity: 1; pointer-events: auto; }
   .verify-inner {
-    height: 28px; padding: 0 var(--pad); display: flex; align-items: center; justify-content: space-between;
-    gap: 8px; font-size: 11px; color: var(--text-muted);
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; font-size: 13px; font-weight: 500; color: var(--text);
   }
-  .verify-l { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .verify-l { display: flex; align-items: center; gap: 9px; min-width: 0; }
   .verify-l span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vspin {
+    width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+    border: 2px solid rgba(255, 255, 255, 0.18); border-top-color: var(--emerald);
+    animation: vspin 0.75s linear infinite;
+  }
+  @keyframes vspin { to { transform: rotate(360deg); } }
+  .verify-badge {
+    font-size: 11px; color: var(--text-muted); background: rgba(255, 255, 255, 0.08);
+    padding: 2px 8px; border-radius: 999px; flex-shrink: 0;
+  }
+  .verify-badge:empty { display: none; }
+  .rev-pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500;
+    padding: 4px 10px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07); color: var(--text-muted);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .rev-pill.done { color: var(--emerald); background: rgba(52, 211, 153, 0.12); border-color: rgba(52, 211, 153, 0.25); }
+  .rev-pill .vspin { width: 11px; height: 11px; border-width: 1.75px; }
   .vdot { width: 6px; height: 6px; border-radius: 50%; background: var(--emerald); flex-shrink: 0; animation: vpulse 1.3s ease-in-out infinite; }
   @keyframes vpulse { 0%, 100% { opacity: 0.28; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
   .row[data-kind="meal"] { cursor: pointer; }
@@ -333,12 +357,6 @@
     <button class="tab-btn" data-tab="progress" role="tab">Progress</button>
     <span class="tab-ind" id="tabInd"></span>
   </nav>
-  <div class="verify-bar" id="verifyBar" aria-live="polite"><div>
-    <div class="verify-inner">
-      <div class="verify-l"><span class="vdot"></span><span id="verifyText">Verifying meal…</span></div>
-      <span class="num" id="verifyCount"></span>
-    </div>
-  </div></div>
 
 
   <main id="viewport">
@@ -446,7 +464,7 @@
 
 <section class="sheet" id="sheet-review" aria-label="Review meal">
   <div class="grab"></div>
-  <div class="sheet-head"><h2>Review meal</h2><span class="muted" style="font-size:12px">Quick estimate · Log to web-verify</span></div>
+  <div class="sheet-head"><h2>Review meal</h2><span class="rev-pill" id="revStatusPill"><span class="vspin"></span><span>Verifying…</span></span></div>
   <div class="sheet-body stack">
     <div><label class="lbl" for="revName">Meal</label><input type="text" id="revName" autocomplete="off" /></div>
     <div class="grid4">
@@ -520,13 +538,13 @@
     </div>
     <div class="set-row" style="flex-direction:column;align-items:stretch;padding:10px 0 6px;gap:6px;border-bottom:0">
       <label class="lbl" for="setSmartModel" style="margin:0">Smart verification &amp; chat model</label>
-      <input type="text" id="setSmartModel" placeholder="google/gemini-4-neon" autocomplete="off" style="height:38px;font-size:13.5px" />
+      <input type="text" id="setSmartModel" placeholder="google/gemini-4-hydrogen" autocomplete="off" style="height:38px;font-size:13.5px" />
     </div>
     <div class="preset-row" id="modelPresets">
-      <button class="preset-btn" data-model="google/gemini-4-neon">gemini-4-neon</button>
       <button class="preset-btn" data-model="google/gemini-4-hydrogen">gemini-4-hydrogen</button>
-      <button class="preset-btn" data-model="anthropic/claude-sonnet-5.6">claude-sonnet-5.6</button>
-      <button class="preset-btn" data-model="openai/gpt-4.1-mini">gpt-4.1-mini</button>
+      <button class="preset-btn" data-model="deepseek/deepseek-v4.1-flash">deepseek-v4.1-flash</button>
+      <button class="preset-btn" data-model="anthropic/claude-haiku-5.5">claude-haiku-5.5</button>
+      <button class="preset-btn" data-model="google/gemini-4-neon">gemini-4-neon</button>
     </div>
     <div class="set-row"><div>Web search grounding<small>Look up current brand nutrition labels</small></div><button class="switch" id="setWebSearch" role="switch"></button></div>
 
@@ -555,6 +573,13 @@
     <div class="set-row"><div>Cloud sync<small id="authSync">Off</small></div><button class="btn" id="authActionBtn" style="height:38px">Sign in</button></div>
   </div>
 </section>
+
+<div class="verify-bar" id="verifyBar" aria-live="polite" role="status">
+  <div class="verify-inner">
+    <div class="verify-l"><span class="vspin"></span><span id="verifyText">Verifying meal…</span></div>
+    <span class="verify-badge num" id="verifyCount"></span>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 
@@ -720,7 +745,7 @@
       const DEFAULT_AI = {
         openRouterKey: '',
         fastModel: 'openai/gpt-4.1-mini',
-        smartModel: 'google/gemini-4-neon',
+        smartModel: 'google/gemini-4-hydrogen',
         webSearch: true
       };
 
@@ -973,7 +998,7 @@ Return ONLY a JSON object with keys:
               currentMeal,
               imageBase64: imageBase64 || null,
               mimeType: mimeType || 'image/jpeg',
-              smartModel: cfg.smartModel || 'google/gemini-4-neon',
+              smartModel: cfg.smartModel || 'google/gemini-4-hydrogen',
               webSearch: !!cfg.webSearch,
               openRouterKey: cfg.openRouterKey || '',
               mealHistory: getMealHistorySnapshot(currentMeal && currentMeal.id)
@@ -1039,7 +1064,7 @@ Instructions:
               meal,
               history: history || [],
               userMessage,
-              smartModel: cfg.smartModel || 'google/gemini-4-neon',
+              smartModel: cfg.smartModel || 'google/gemini-4-hydrogen',
               webSearch: !!cfg.webSearch,
               openRouterKey: cfg.openRouterKey || '',
               mealHistory: getMealHistorySnapshot(meal && meal.id)
@@ -1787,7 +1812,7 @@ window.App = (() => {
   const PLAY = '<svg viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z"/></svg>';
 
   let S = null;                                   // persisted state (exact PULSE_PACE_SCHEMA shape)
-  const ui = { tab: 'today', workout: 'A', sets: {}, inputs: {}, pendingRun: null, demos: {}, openEx: null, proteinHit: false, newId: null, review: null, photo: null, photoCache: {}, verifying: new Set(), activeMeal: null, revInitial: null, revChat: [] };
+  const ui = { tab: 'today', workout: 'A', sets: {}, inputs: {}, pendingRun: null, demos: {}, openEx: null, proteinHit: false, newId: null, review: null, photo: null, photoCache: {}, verifying: new Set(), activeMeal: null, revInitial: null, revChat: [], revSeq: 0, revVerifyPromise: null, revVerified: null, inFlightPromises: {} };
 
   /* ---------- utils ---------- */
   const pad = n => String(n).padStart(2, '0');
@@ -1924,8 +1949,8 @@ window.App = (() => {
     const bar = $('#verifyBar');
     if (!pending.length) { bar.classList.remove('on'); return; }
     bar.classList.add('on');
-    $('#verifyText').textContent = `Verifying "${pending[0].name}"…`;
-    $('#verifyCount').textContent = pending.length > 1 ? `+${pending.length - 1} queued` : (A.getAIConfig().smartModel || '').split('/').pop();
+    $('#verifyText').textContent = pending.length === 1 ? `Verifying ${pending[0].name}…` : `Verifying ${pending[0].name}…`;
+    $('#verifyCount').textContent = pending.length > 1 ? `+${pending.length - 1}` : '';
   }
 
   async function runVerification(mealId) {
@@ -1935,8 +1960,10 @@ window.App = (() => {
     ui.verifying.add(mealId);
     updateVerifyBar();
     try {
+      const existing = ui.inFlightPromises[mealId];
+      delete ui.inFlightPromises[mealId];
       const photo = ui.photoCache[mealId] || null;
-      const res = await A.verifyMeal({
+      const res = existing ? await existing : await A.verifyMeal({
         note: ref.meal.rawNote || ref.meal.name,
         currentMeal: ref.meal,
         imageBase64: photo ? photo.base64 : null,
@@ -1990,11 +2017,12 @@ window.App = (() => {
       status: opts.verify ? 'verifying' : (opts.status || 'manual'),
       userEdited: !!opts.userEdited,
       breakdown: opts.breakdown || '',
-      pendingUpdate: null,
+      pendingUpdate: opts.pendingUpdate || null,
       chat: Array.isArray(opts.chat) ? opts.chat.slice() : []
     };
     ensureDay(todayKey()).meals.push(meal);
     if (opts.photo && opts.verify) ui.photoCache[meal.id] = opts.photo;
+    if (opts.existingPromise && opts.verify) ui.inFlightPromises[meal.id] = opts.existingPromise;
     ui.newId = meal.id; save(); Sound.confirm(); render();
     if (meal.status === 'verifying') runVerification(meal.id);
     else updateVerifyBar();
@@ -2031,19 +2059,79 @@ window.App = (() => {
     requestAnimationFrame(() => { threadEl.scrollTop = threadEl.scrollHeight; });
   }
 
+  function setRevPill(state) {
+    const pill = $('#revStatusPill');
+    if (!pill) return;
+    if (state === 'verifying') {
+      pill.className = 'rev-pill';
+      pill.innerHTML = '<span class="vspin"></span><span>Verifying…</span>';
+    } else if (state === 'verified') {
+      pill.className = 'rev-pill done';
+      pill.textContent = 'Verified ✓';
+    } else {
+      pill.className = 'rev-pill';
+      pill.textContent = 'Estimate';
+    }
+  }
+
+  function startReviewVerification(seq, note, fastMeal, photoSnapshot) {
+    if (!A.hasOpenRouter() && typeof __gemini_api_key === 'undefined') {
+      setRevPill('idle');
+      return;
+    }
+    setRevPill('verifying');
+    const p = A.verifyMeal({
+      note: note || fastMeal.name || '',
+      currentMeal: fastMeal,
+      imageBase64: photoSnapshot ? photoSnapshot.base64 : null,
+      mimeType: photoSnapshot ? photoSnapshot.mime : null
+    });
+    ui.revVerifyPromise = p;
+    p.then(res => {
+      if (ui.revSeq !== seq) return;
+      ui.revVerified = res;
+      const init = ui.revInitial || {};
+      const edited = init.calories !== undefined && (
+        $('#revKcal').value.trim() !== String(init.calories) ||
+        $('#revP').value.trim() !== String(init.protein) ||
+        $('#revC').value.trim() !== String(init.carbs) ||
+        $('#revF').value.trim() !== String(init.fat)
+      );
+      if (!edited && Motion.Sheet.current && Motion.Sheet.current.id === 'sheet-review') {
+        $('#revName').value = res.name;
+        $('#revKcal').value = res.calories;
+        $('#revP').value = res.protein;
+        $('#revC').value = res.carbs;
+        $('#revF').value = res.fat;
+        ui.revInitial = { name: res.name, calories: String(res.calories), protein: String(res.protein), carbs: String(res.carbs), fat: String(res.fat), rawNote: init.rawNote || note || res.name };
+        Motion.pulse($('#revKcal')); Motion.pulse($('#revP'));
+        Sound.tap();
+      }
+      setRevPill('verified');
+    }).catch(() => {
+      if (ui.revSeq === seq) setRevPill('idle');
+    });
+  }
+
   async function analyze() {
     const note = $('#mealNoteInput').value.trim(), btn = $('#analyzeMealBtn');
     if (!note && !ui.photo) { Motion.pulse($('#mealNoteInput')); $('#mealNoteInput').focus(); return; }
     btn.classList.add('busy'); btn.textContent = 'Analyzing';
     try {
-      const r = await A.analyzeMeal({ note, imageBase64: ui.photo ? ui.photo.base64 : null, mimeType: ui.photo ? ui.photo.mime : null });
+      const photoSnap = ui.photo ? { ...ui.photo } : null;
+      const r = await A.analyzeMeal({ note, imageBase64: photoSnap ? photoSnap.base64 : null, mimeType: photoSnap ? photoSnap.mime : null });
       $('#revName').value = r.name || note || 'Meal';
       $('#revKcal').value = r.calories ?? ''; $('#revP').value = r.protein ?? ''; $('#revC').value = r.carbs ?? ''; $('#revF').value = r.fat ?? '';
+      ui.revSeq = (ui.revSeq || 0) + 1;
+      ui.revVerified = null;
+      ui.revVerifyPromise = null;
       ui.revInitial = { name: $('#revName').value, calories: String(r.calories ?? ''), protein: String(r.protein ?? ''), carbs: String(r.carbs ?? ''), fat: String(r.fat ?? ''), rawNote: note || r.name || '' };
       ui.revChat = [];
       $('#revChatInput').value = '';
       renderChatThread($('#revChatWrap'), $('#revChatThread'), ui.revChat);
       Motion.Sheet.open('sheet-review'); Sound.tap();
+      // Start web-grounded Pass 2 verification immediately—don't wait for Log Meal!
+      startReviewVerification(ui.revSeq, note, { name: $('#revName').value, calories: r.calories, protein: r.protein, carbs: r.carbs, fat: r.fat }, photoSnap);
     } catch (e) {
       const msg = e && e.message === 'NO_KEY' ? 'Add your OpenRouter key in Settings' : (e && e.message ? e.message : 'AI unavailable — switched to Manual');
       toast(msg);
@@ -2134,7 +2222,7 @@ window.App = (() => {
   }
 
   function clearAI() {
-    $('#mealNoteInput').value = ''; $('#mealPhotoInput').value = ''; ui.photo = null; ui.revInitial = null; ui.revChat = [];
+    $('#mealNoteInput').value = ''; $('#mealPhotoInput').value = ''; ui.photo = null; ui.revInitial = null; ui.revChat = []; ui.revVerified = null; ui.revVerifyPromise = null; ui.revSeq = (ui.revSeq || 0) + 1;
     $('#photoLabel').classList.remove('has'); $('#photoText').textContent = 'Add a photo of your meal';
   }
 
@@ -2442,10 +2530,22 @@ window.App = (() => {
         $('#revC').value.trim() !== String(init.carbs) ||
         $('#revF').value.trim() !== String(init.fat)
       );
-      const shouldVerify = !!(A.hasOpenRouter() || typeof __gemini_api_key !== 'undefined');
+      const alreadyVerified = ui.revVerified;
+      const inFlight = ui.revVerifyPromise;
+      const shouldVerify = !alreadyVerified && !!(A.hasOpenRouter() || typeof __gemini_api_key !== 'undefined');
       addMeal(
         { name: $('#revName').value, calories: $('#revKcal').value, protein: $('#revP').value, carbs: $('#revC').value, fat: $('#revF').value },
-        { rawNote: init.rawNote || $('#revName').value, verify: shouldVerify, userEdited: edited, photo: ui.photo, chat: ui.revChat }
+        {
+          rawNote: init.rawNote || $('#revName').value,
+          verify: shouldVerify,
+          status: alreadyVerified ? 'verified' : undefined,
+          breakdown: alreadyVerified ? (alreadyVerified.breakdown || '') : '',
+          pendingUpdate: (alreadyVerified && edited) ? { name: alreadyVerified.name, calories: alreadyVerified.calories, protein: alreadyVerified.protein, carbs: alreadyVerified.carbs, fat: alreadyVerified.fat } : null,
+          existingPromise: inFlight || null,
+          userEdited: edited,
+          photo: ui.photo,
+          chat: ui.revChat
+        }
       );
       clearAI(); Motion.Sheet.close();
     });
