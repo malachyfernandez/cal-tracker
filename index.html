@@ -584,7 +584,10 @@
         <span id="mealPendingText">Verified estimate ready</span>
         <button class="btn btn-primary" id="mealApplyPending">Apply</button>
       </div>
-      <div><label class="lbl" for="mdName">Meal</label><input type="text" id="mdName" autocomplete="off" /></div>
+      <div style="display:grid;grid-template-columns:1fr 112px;gap:8px">
+        <div><label class="lbl" for="mdName">Meal</label><input type="text" id="mdName" autocomplete="off" /></div>
+        <div><label class="lbl" for="mdTime">Time</label><input type="time" id="mdTime" /></div>
+      </div>
       <div class="grid4">
         <div><label class="lbl" for="mdKcal">Calories</label><input type="text" inputmode="numeric" id="mdKcal" /></div>
         <div><label class="lbl" for="mdP">Protein g</label><input type="text" inputmode="numeric" id="mdP" /></div>
@@ -658,10 +661,27 @@
 
 <section class="sheet" id="sheet-account" aria-label="Account">
   <div class="grab"></div>
-  <div class="sheet-head"><h2>Account</h2><button class="text-btn" data-close>Done</button></div>
-  <div class="sheet-body">
-    <div class="set-row"><div><span id="authTitle">Local mode</span><small id="authDetail">Your log is saved on this device.</small></div></div>
-    <div class="set-row"><div>Cloud sync<small id="authSync">Off</small></div><button class="btn" id="authActionBtn" style="height:38px">Sign in</button></div>
+  <div class="sheet-head"><h2>Account &amp; Cloud Sync</h2><button class="text-btn" data-close>Done</button></div>
+  <div class="sheet-body stack">
+    <div class="set-row" style="border-bottom:1px solid var(--border);padding-bottom:10px">
+      <div><span id="authTitle" style="font-weight:600">Local mode</span><small id="authDetail">Your log is saved on this device.</small></div>
+      <span class="muted num" id="authSync" style="font-size:12px">Off</span>
+    </div>
+    <div id="authSignedOutBox" class="stack" style="padding-top:6px">
+      <div class="muted" style="font-size:12.5px;line-height:1.45">Sign in or create an account to sync your meals, workouts, and runs across devices. Everything currently on this device will be kept and merged automatically.</div>
+      <div><label class="lbl" for="authEmail">Email</label><input type="email" id="authEmail" placeholder="you@example.com" autocomplete="email" /></div>
+      <div><label class="lbl" for="authPass">Password</label><input type="password" id="authPass" placeholder="At least 6 characters" autocomplete="current-password" /></div>
+      <div class="sheet-actions" style="margin-top:4px">
+        <button class="btn" id="authSignUpBtn">Create Account</button>
+        <button class="btn btn-primary" id="authSignInBtn">Sign In</button>
+      </div>
+    </div>
+    <div id="authSignedInBox" class="stack" style="display:none;padding-top:6px">
+      <div class="sheet-actions">
+        <button class="btn" id="authSyncNowBtn">Sync Now</button>
+        <button class="btn" id="authSignOutBtn" style="color:var(--danger);border-color:var(--border)">Sign Out</button>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -1020,13 +1040,14 @@
         return mediaParts.length ? [{ type: 'text', text: fullText }, ...mediaParts] : fullText;
       }
 
-      // Pass 1: Fast preliminary estimate (~1-2s)
+      // Pass 1: Fast preliminary estimate (~1-2s) + detects multi-meal / log-management requests
       async function analyzeMeal({ note, attachments, imageBase64, mimeType }) {
         const cfg = getAIConfig();
         const prompt = `Estimate calories and macros for this meal quickly. Assume plant-based/vegan when ambiguous unless meat/dairy is explicitly stated. If multiple photos or files are attached (e.g., plate + nutrition label + receipt), combine all of them.
+IMPORTANT: Set "multiOrAction": true ONLY if the user is asking to log MULTIPLE separate meals at once (e.g. a screenshot of a whole day's log, or "log breakfast X at 8am and lunch Y at 1pm"), OR asking to edit/delete/change times of previously logged meals. For a single meal (even with multiple ingredients/sides/photos), set "multiOrAction": false.
 Meal description: "${note || 'See attached photo(s)/file(s)'}"
 Return ONLY a JSON object with keys:
-{"name":"short clean meal name","calories":int,"protein":int,"carbs":int,"fat":int}`;
+{"name":"short clean meal name","calories":int,"protein":int,"carbs":int,"fat":int,"multiOrAction":false}`;
 
         let raw = '';
         if (hasOpenRouter()) {
@@ -1051,8 +1072,17 @@ Return ONLY a JSON object with keys:
           calories: Math.max(0, Math.round(Number(obj.calories) || 0)),
           protein: Math.max(0, Math.round(Number(obj.protein) || 0)),
           carbs: Math.max(0, Math.round(Number(obj.carbs) || 0)),
-          fat: Math.max(0, Math.round(Number(obj.fat) || 0))
+          fat: Math.max(0, Math.round(Number(obj.fat) || 0)),
+          multiOrAction: !!obj.multiOrAction
         };
+      }
+
+      function localDateStr(d = new Date()) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      }
+      function localTimeStr(ts) {
+        const d = ts ? new Date(ts) : new Date();
+        return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
       }
 
       function getMealHistorySnapshot(excludeId) {
@@ -1072,7 +1102,9 @@ Return ONLY a JSON object with keys:
             ((days[dk] && days[dk].meals) || []).forEach(m => {
               if (!m || (excludeId && m.id === excludeId)) return;
               out.push({
+                id: m.id || '',
                 date: dk,
+                time: m.ts ? localTimeStr(m.ts) : null,
                 daysAgo,
                 relativeDay,
                 name: m.name || 'Meal',
@@ -1089,6 +1121,34 @@ Return ONLY a JSON object with keys:
         } catch {
           return [];
         }
+      }
+
+      async function manageMeals({ note, attachments }) {
+        const cfg = getAIConfig();
+        const cleanAtts = Array.isArray(attachments)
+          ? attachments.map(a => ({ kind: a.kind, name: a.name, mime: a.mime, base64: a.base64, text: a.text }))
+          : [];
+        const resp = await fetch('/api/nutrition-agent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'manage',
+            note: note || '',
+            attachments: cleanAtts,
+            smartModel: cfg.smartModel || 'google/gemini-helium',
+            webSearch: !!cfg.webSearch,
+            openRouterKey: cfg.openRouterKey || '',
+            todayDate: localDateStr(),
+            currentTime: localTimeStr(),
+            mealHistory: getMealHistorySnapshot()
+          })
+        });
+        if (!resp.ok) {
+          const errTxt = await resp.text().catch(() => '');
+          if (resp.status === 503 && errTxt.includes('NO_SERVER_KEY')) throw new Error('NO_KEY');
+          throw new Error('Agent error (' + resp.status + '): ' + errTxt.slice(0, 140));
+        }
+        return await resp.json();
       }
 
       // Pass 2: Fast native-web + tool-calling nutrition agent (Google Search grounding, meal_history, open_food_facts, calculate)
@@ -1111,6 +1171,8 @@ Return ONLY a JSON object with keys:
               smartModel: cfg.smartModel || 'google/gemini-helium',
               webSearch: !!cfg.webSearch,
               openRouterKey: cfg.openRouterKey || '',
+              todayDate: localDateStr(),
+              currentTime: localTimeStr(),
               mealHistory: getMealHistorySnapshot(currentMeal && currentMeal.id)
             })
           });
@@ -1171,13 +1233,18 @@ Instructions:
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               mode: 'refine',
-              meal,
+              meal: Object.assign({}, meal, {
+                date: meal && meal.ts ? localDateStr(new Date(meal.ts)) : localDateStr(),
+                time: meal && meal.ts ? localTimeStr(meal.ts) : localTimeStr()
+              }),
               history: history || [],
               userMessage,
               smartModel: cfg.smartModel || 'google/gemini-helium',
               webSearch: !!cfg.webSearch,
               openRouterKey: cfg.openRouterKey || '',
-              mealHistory: getMealHistorySnapshot(meal && meal.id)
+              todayDate: localDateStr(),
+              currentTime: localTimeStr(),
+              mealHistory: getMealHistorySnapshot()
             })
           });
           if (!resp.ok) {
@@ -1228,7 +1295,96 @@ Apply the user's correction accurately (checking current brand labels if needed)
         };
       }
 
+      const CLOUD_KEY = 'pulse_pace_cloud_session';
+      function getCloudSession() {
+        try { return JSON.parse(localStorage.getItem(CLOUD_KEY) || 'null'); } catch { return null; }
+      }
+      function setCloudSession(s) {
+        try {
+          if (s) localStorage.setItem(CLOUD_KEY, JSON.stringify(s));
+          else localStorage.removeItem(CLOUD_KEY);
+        } catch {}
+      }
+
+      function mergeStates(local, remote) {
+        const base = structuredClone(window.PULSE_PACE_SCHEMA);
+        if (!remote || typeof remote !== 'object') return Object.assign(base, local || {});
+        if (!local || typeof local !== 'object') return Object.assign(base, remote || {});
+        const out = Object.assign(base, remote, local);
+        out.profile = Object.assign({}, base.profile, remote.profile || {}, local.profile || {});
+        const days = {};
+        const allKeys = new Set([...Object.keys(remote.days || {}), ...Object.keys(local.days || {})]);
+        allKeys.forEach(dk => {
+          const rd = (remote.days && remote.days[dk]) || { meals: [], exercises: [] };
+          const ld = (local.days && local.days[dk]) || { meals: [], exercises: [] };
+          const mealMap = new Map();
+          (rd.meals || []).forEach(m => { if (m && m.id) mealMap.set(m.id, m); });
+          (ld.meals || []).forEach(m => { if (m && m.id) mealMap.set(m.id, m); });
+          const exMap = new Map();
+          (rd.exercises || []).forEach(e => { if (e && e.id) exMap.set(e.id, e); });
+          (ld.exercises || []).forEach(e => { if (e && e.id) exMap.set(e.id, e); });
+          days[dk] = {
+            meals: Array.from(mealMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0)),
+            exercises: Array.from(exMap.values()).sort((a, b) => (a.ts || 0) - (b.ts || 0))
+          };
+        });
+        out.days = days;
+        const wMap = new Map();
+        (remote.weighIns || []).forEach(w => { if (w && w.date) wMap.set(w.date, w); });
+        (local.weighIns || []).forEach(w => { if (w && w.date) wMap.set(w.date, w); });
+        out.weighIns = Array.from(wMap.values()).sort((a, b) => (a.date < b.date ? -1 : 1));
+        out.completedRuns = Object.assign({}, remote.completedRuns || {}, local.completedRuns || {});
+        out.prevLifts = Object.assign({}, remote.prevLifts || {}, local.prevLifts || {});
+        return out;
+      }
+
+      async function cloudAuth(action, email, password, currentState) {
+        const resp = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, email, password, state: currentState })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) throw new Error(data.error || `Auth failed (${resp.status})`);
+        setCloudSession({ email: data.email, token: data.token, lastSync: data.updatedAt || Date.now() });
+        return data;
+      }
+
+      async function cloudPull() {
+        const s = getCloudSession();
+        if (!s || !s.token) return null;
+        const resp = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${s.token}` },
+          body: JSON.stringify({ action: 'pull' })
+        });
+        if (resp.status === 401) { setCloudSession(null); return null; }
+        if (!resp.ok) return null;
+        const data = await resp.json().catch(() => null);
+        if (data && data.updatedAt) setCloudSession(Object.assign({}, s, { lastSync: data.updatedAt }));
+        return data;
+      }
+
+      async function cloudPush(state) {
+        const s = getCloudSession();
+        if (!s || !s.token) return null;
+        const resp = await fetch('/api/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${s.token}` },
+          body: JSON.stringify({ action: 'push', state })
+        });
+        if (resp.status === 401) { setCloudSession(null); return null; }
+        if (!resp.ok) return null;
+        const data = await resp.json().catch(() => null);
+        if (data && data.updatedAt) setCloudSession(Object.assign({}, s, { lastSync: data.updatedAt }));
+        return data;
+      }
+
       async function getAuthStatus() {
+        const cs = getCloudSession();
+        if (cs && cs.token) {
+          return { signedIn: true, email: cs.email, lastSync: cs.lastSync || null, mode: 'cloud' };
+        }
         if (fb.ready && fb.user) {
           return { signedIn: !fb.user.isAnonymous, email: fb.user.email || (fb.user.isAnonymous ? 'Anonymous Cloud Session' : fb.user.uid), mode: 'cloud' };
         }
@@ -1236,7 +1392,7 @@ Apply the user's correction accurately (checking current brand labels if needed)
       }
 
       async function signInGoogle() {
-        if (!fb.auth || !fb.mod) throw new Error('Cloud sign-in is only available when connected to Firebase.');
+        if (!fb.auth || !fb.mod) throw new Error('Use email & password sign-in above.');
         const provider = new fb.mod.GoogleAuthProvider();
         provider.setCustomParameters({ prompt: 'select_account' });
         const res = await fb.mod.signInWithPopup(fb.auth, provider);
@@ -1246,6 +1402,7 @@ Apply the user's correction accurately (checking current brand labels if needed)
       }
 
       async function signOutGoogle() {
+        setCloudSession(null);
         if (!fb.auth || !fb.mod) return;
         await fb.mod.signOut(fb.auth);
         fb.user = null;
@@ -1255,8 +1412,9 @@ Apply the user's correction accurately (checking current brand labels if needed)
       return {
         loadStateSync, loadState, saveState, initFirebaseBackground,
         getAIConfig, setAIConfig, hasOpenRouter,
-        analyzeMeal, verifyMeal, refineMeal,
-        getAuthStatus, signInGoogle, signOutGoogle
+        analyzeMeal, verifyMeal, refineMeal, manageMeals,
+        getAuthStatus, signInGoogle, signOutGoogle,
+        cloudAuth, cloudPull, cloudPush, mergeStates
       };
     })();
     /* === END INTEGRATION ADAPTERS === */
@@ -2026,8 +2184,90 @@ window.App = (() => {
     if (added) { renderAttachments(); Sound.tap(); }
   }
 
-  let saveTimer = 0;
-  function save() { clearTimeout(saveTimer); saveTimer = setTimeout(() => A.saveState(S), 120); }
+  let saveTimer = 0, cloudTimer = 0;
+  function save() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => A.saveState(S), 120);
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(() => { A.cloudPush(S).catch(() => {}); }, 900);
+  }
+
+  function tsFromDateTime(dateStr, timeStr, fallbackTs) {
+    const base = fallbackTs ? new Date(fallbackTs) : new Date();
+    let y = base.getFullYear(), mo = base.getMonth(), da = base.getDate();
+    if (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const p = dateStr.split('-').map(Number);
+      y = p[0]; mo = p[1] - 1; da = p[2];
+    }
+    let hh = base.getHours(), mm = base.getMinutes();
+    if (timeStr && /^\d{1,2}:\d{2}$/.test(timeStr)) {
+      const t = timeStr.split(':').map(Number);
+      hh = t[0]; mm = t[1];
+    }
+    return new Date(y, mo, da, hh, mm, 0, 0).getTime();
+  }
+
+  function timeInputVal(ts) {
+    const d = ts ? new Date(ts) : new Date();
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function applyAgentActions(actions, excludeUpdateId) {
+    if (!Array.isArray(actions) || !actions.length) return { added: 0, updated: 0, deleted: 0 };
+    let added = 0, updated = 0, deleted = 0;
+    actions.forEach(act => {
+      if (!act || !act.type) return;
+      if (act.type === 'add_meal' && act.meal) {
+        const m = act.meal;
+        const dk = (m.date && /^\d{4}-\d{2}-\d{2}$/.test(m.date)) ? m.date : todayKey();
+        const ts = (m.date || m.time) ? tsFromDateTime(dk, m.time, Date.now()) : Date.now();
+        ensureDay(dk).meals.push({
+          id: uid(),
+          name: (m.name || 'Meal').trim() || 'Meal',
+          calories: Math.round(num(m.calories)),
+          protein: Math.round(num(m.protein)),
+          carbs: Math.round(num(m.carbs)),
+          fat: Math.round(num(m.fat)),
+          ts,
+          rawNote: m.name || '',
+          status: 'verified',
+          userEdited: false,
+          breakdown: m.breakdown || '',
+          pendingUpdate: null,
+          chat: []
+        });
+        added++;
+      } else if (act.type === 'update_meal' && act.id && act.patch) {
+        const ref = findMealRef(act.id);
+        if (!ref) return;
+        const m = ref.meal, p = act.patch;
+        if (act.id !== excludeUpdateId) {
+          if (p.name != null) m.name = String(p.name).trim() || m.name;
+          if (p.calories != null) m.calories = Math.round(num(p.calories));
+          if (p.protein != null) m.protein = Math.round(num(p.protein));
+          if (p.carbs != null) m.carbs = Math.round(num(p.carbs));
+          if (p.fat != null) m.fat = Math.round(num(p.fat));
+          if (p.breakdown != null) m.breakdown = String(p.breakdown);
+        }
+        const newDk = (p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) ? p.date : ref.dayKey;
+        if (p.date || p.time) {
+          m.ts = tsFromDateTime(newDk, p.time || timeInputVal(m.ts), m.ts);
+        }
+        if (newDk !== ref.dayKey) {
+          S.days[ref.dayKey].meals = S.days[ref.dayKey].meals.filter(x => x.id !== m.id);
+          ensureDay(newDk).meals.push(m);
+        }
+        updated++;
+      } else if (act.type === 'delete_meal' && act.id) {
+        const ref = findMealRef(act.id);
+        if (!ref) return;
+        S.days[ref.dayKey].meals = S.days[ref.dayKey].meals.filter(x => x.id !== act.id);
+        deleted++;
+      }
+    });
+    if (added || updated || deleted) { save(); render(); }
+    return { added, updated, deleted };
+  }
 
   function totals(k = todayKey()) {
     const d = getDay(k), sum = (arr, key) => arr.reduce((a, m) => a + (Number(m[key]) || 0), 0);
@@ -2360,7 +2600,21 @@ window.App = (() => {
     btn.classList.add('busy'); btn.textContent = 'Analyzing';
     try {
       const attSnap = ui.attachments.map(a => ({ ...a }));
-      const r = await A.analyzeMeal({ note, attachments: attSnap });
+      const looksLikeMulti = /\b(add all|log all|restore|screenshot|these logs|previous meal|delete my|change the time|edit my)\b/i.test(note);
+      const r = looksLikeMulti ? { multiOrAction: true } : await A.analyzeMeal({ note, attachments: attSnap });
+      if (r.multiOrAction && A.hasOpenRouter()) {
+        btn.textContent = 'Updating log…';
+        const res = await A.manageMeals({ note, attachments: attSnap });
+        const stats = applyAgentActions(res.actions || []);
+        const parts = [];
+        if (stats.added) parts.push(`Added ${stats.added} meal${stats.added === 1 ? '' : 's'}`);
+        if (stats.updated) parts.push(`Updated ${stats.updated}`);
+        if (stats.deleted) parts.push(`Deleted ${stats.deleted}`);
+        clearAI();
+        Sound.confirm();
+        toast(parts.length ? parts.join(' · ') : (res.reply || 'Log updated').slice(0, 80));
+        return;
+      }
       $('#revName').value = r.name || note || 'Meal';
       $('#revKcal').value = r.calories ?? ''; $('#revP').value = r.protein ?? ''; $('#revC').value = r.carbs ?? ''; $('#revF').value = r.fat ?? '';
       ui.revSeq = (ui.revSeq || 0) + 1;
@@ -2391,6 +2645,7 @@ window.App = (() => {
     btn.classList.add('busy');
     try {
       const res = await A.refineMeal({ meal: cur, history: ui.revChat.slice(0, -1), userMessage: text });
+      if (res.actions && res.actions.length) applyAgentActions(res.actions);
       const macros = { prev: { calories: cur.calories, protein: cur.protein, carbs: cur.carbs, fat: cur.fat }, next: { calories: res.calories, protein: res.protein, carbs: res.carbs, fat: res.fat } };
       ui.revChat.push({ role: 'assistant', text: res.reply, macros });
       $('#revName').value = res.name; $('#revKcal').value = res.calories; $('#revP').value = res.protein; $('#revC').value = res.carbs; $('#revF').value = res.fat;
@@ -2411,7 +2666,7 @@ window.App = (() => {
     ui.activeMeal = mealId;
     $('#mealSheetTitle').textContent = 'Meal';
     $('#mealSheetStatus').textContent = m.status === 'verifying' ? 'Verifying…' : m.status === 'verified' ? 'Verified' : 'Manual';
-    $('#mdName').value = m.name; $('#mdKcal').value = m.calories; $('#mdP').value = m.protein; $('#mdC').value = m.carbs; $('#mdF').value = m.fat;
+    $('#mdName').value = m.name; $('#mdTime').value = timeInputVal(m.ts); $('#mdKcal').value = m.calories; $('#mdP').value = m.protein; $('#mdC').value = m.carbs; $('#mdF').value = m.fat;
 
     const pb = $('#mealPendingBanner');
     if (m.pendingUpdate) {
@@ -2450,11 +2705,21 @@ window.App = (() => {
     try {
       const prev = { calories: m.calories, protein: m.protein, carbs: m.carbs, fat: m.fat };
       const res = await A.refineMeal({ meal: m, history: m.chat.slice(0, -1), userMessage: text });
+      if (res.actions && res.actions.length) applyAgentActions(res.actions, m.id);
+      if (res.date || res.time) {
+        const curRef = findMealRef(m.id);
+        const targetDk = res.date || (curRef ? curRef.dayKey : todayKey());
+        m.ts = tsFromDateTime(targetDk, res.time || timeInputVal(m.ts), m.ts);
+        if (curRef && targetDk !== curRef.dayKey) {
+          S.days[curRef.dayKey].meals = S.days[curRef.dayKey].meals.filter(x => x.id !== m.id);
+          ensureDay(targetDk).meals.push(m);
+        }
+      }
       const macros = { prev, next: { calories: res.calories, protein: res.protein, carbs: res.carbs, fat: res.fat } };
       m.name = res.name; m.calories = res.calories; m.protein = res.protein; m.carbs = res.carbs; m.fat = res.fat;
       m.status = 'verified'; m.pendingUpdate = null;
       m.chat.push({ role: 'assistant', text: res.reply, macros });
-      $('#mdName').value = m.name; $('#mdKcal').value = m.calories; $('#mdP').value = m.protein; $('#mdC').value = m.carbs; $('#mdF').value = m.fat;
+      $('#mdName').value = m.name; $('#mdTime').value = timeInputVal(m.ts); $('#mdKcal').value = m.calories; $('#mdP').value = m.protein; $('#mdC').value = m.carbs; $('#mdF').value = m.fat;
       $('#mealSheetStatus').textContent = 'Verified';
       $('#mealPendingBanner').style.display = 'none';
       syncChatSummary('sheet-meal');
@@ -2717,10 +2982,14 @@ window.App = (() => {
   }
   async function openAccount() {
     const a = await A.getAuthStatus();
-    $('#authTitle').textContent = a.signedIn ? (a.email || 'Signed in') : (a.mode === 'cloud' ? 'Cloud Session' : 'Local mode');
-    $('#authDetail').textContent = a.mode === 'cloud' ? (a.email || 'Synced to Firebase') : 'Saved on this device (use Backup in Settings).';
-    $('#authSync').textContent = a.mode === 'local' ? 'Off' : 'On';
-    $('#authActionBtn').textContent = a.signedIn ? 'Sign out' : 'Sign in';
+    $('#authTitle').textContent = a.signedIn ? (a.email || 'Signed in') : 'Local mode';
+    $('#authDetail').textContent = a.signedIn
+      ? (a.lastSync ? `Cloud sync active · synced ${clock(a.lastSync)}` : 'Cloud sync active')
+      : 'Saved on this device only.';
+    $('#authSync').textContent = a.signedIn ? 'On' : 'Off';
+    $('#authSignedOutBox').style.display = a.signedIn ? 'none' : '';
+    $('#authSignedInBox').style.display = a.signedIn ? '' : 'none';
+    if (!a.signedIn) $('#authPass').value = '';
     Motion.Sheet.open('sheet-account');
   }
   function sampleData() {
@@ -2836,6 +3105,7 @@ window.App = (() => {
       const ref = findMealRef(ui.activeMeal); if (!ref) return;
       const m = ref.meal;
       m.name = ($('#mdName').value || 'Meal').trim() || 'Meal';
+      if ($('#mdTime').value) m.ts = tsFromDateTime(ref.dayKey, $('#mdTime').value, m.ts);
       m.calories = Math.round(num($('#mdKcal').value)); m.protein = Math.round(num($('#mdP').value));
       m.carbs = Math.round(num($('#mdC').value)); m.fat = Math.round(num($('#mdF').value));
       m.userEdited = true;
@@ -2948,13 +3218,40 @@ window.App = (() => {
       e.target.value = '';
     });
 
-    $('#authActionBtn').addEventListener('click', async () => {
+    async function handleCloudAuth(action) {
+      const email = $('#authEmail').value.trim(), pass = $('#authPass').value;
+      const btn = action === 'signup' ? $('#authSignUpBtn') : $('#authSignInBtn');
+      if (!email || !pass) { toast('Enter email & password'); return; }
+      btn.classList.add('busy');
       try {
-        const st = await A.getAuthStatus();
-        if (st.signedIn) { await A.signOutGoogle(); toast('Signed out'); }
-        else { await A.signInGoogle(); toast('Signed in'); }
+        const res = await A.cloudAuth(action, email, pass, S);
+        if (res.state) {
+          S = A.mergeStates(S, res.state);
+          await A.saveState(S);
+          await A.cloudPush(S);
+          render();
+        }
+        Sound.confirm();
+        toast(action === 'signup' ? 'Account created & synced' : 'Signed in & merged');
         openAccount();
-      } catch (e) { toast((e && e.message) || 'Use local mode or host on Netlify/Vercel'); }
+      } catch (e) {
+        toast((e && e.message) || 'Could not sign in');
+      } finally { btn.classList.remove('busy'); }
+    }
+    $('#authSignInBtn').addEventListener('click', () => handleCloudAuth('signin'));
+    $('#authSignUpBtn').addEventListener('click', () => handleCloudAuth('signup'));
+    $('#authPass').addEventListener('keydown', e => { if (e.key === 'Enter') handleCloudAuth('signin'); });
+    $('#authSyncNowBtn').addEventListener('click', async () => {
+      try {
+        const pulled = await A.cloudPull();
+        if (pulled && pulled.state) S = A.mergeStates(S, pulled.state);
+        await A.saveState(S);
+        await A.cloudPush(S);
+        render(); openAccount(); Sound.confirm(); toast('Synced with cloud');
+      } catch { toast('Sync failed'); }
+    });
+    $('#authSignOutBtn').addEventListener('click', async () => {
+      await A.signOutGoogle(); toast('Signed out (local log kept)'); openAccount();
     });
 
     $('#resetBtn').addEventListener('click', e => { if (e.target.dataset.arm) { delete e.target.dataset.arm; replaceState(structuredClone(window.PULSE_PACE_SCHEMA)); } else { e.target.dataset.arm = 1; e.target.textContent = 'Tap again to erase'; } });
@@ -2977,6 +3274,15 @@ window.App = (() => {
 
     // Auto-resume any meals that were mid-verification before reload
     setTimeout(resumePendingVerifications, 300);
+
+    // Background cloud sync hydration (Vercel Blob) if signed in
+    A.cloudPull().then(pulled => {
+      if (!pulled || !pulled.state) return;
+      S = A.mergeStates(S, pulled.state);
+      try { localStorage.setItem('pulse_pace_state', JSON.stringify(S)); } catch {}
+      render();
+      resumePendingVerifications();
+    }).catch(() => {});
 
     // Non-blocking background Firebase hydration (only active if __firebase_config exists)
     A.initFirebaseBackground(remote => {
